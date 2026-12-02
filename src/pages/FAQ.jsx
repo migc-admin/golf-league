@@ -3,10 +3,16 @@ import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import Footer from '../components/ui/Footer'
 import SiteHeader from '../components/ui/SiteHeader'
+import { webPageLd, ldJson } from '../lib/pageSchema'
 
 const GREEN = '#1B4332'
 const GOLD  = '#D4AF37'
 const INK   = '#1d1d1f'
+
+const PAGE = {
+  title: 'FAQ — Scorify Golf | Golf League Management Software',
+  description: 'Answers to common questions about Scorify Golf — digital scoring, handicaps, payouts, team play, pricing, and more.',
+}
 
 const FAQS = [
   {
@@ -269,23 +275,21 @@ export default function FAQ() {
   return (
     <>
       <Helmet>
-        <title>FAQ — Scorify Golf | Golf League Management Software</title>
-        <meta name="description" content="Answers to common questions about Scorify Golf — digital scoring, handicaps, payouts, team play, pricing, and more." />
+        <title>{PAGE.title}</title>
+        <meta name="description" content={PAGE.description} />
         <meta property="og:title" content="FAQ — Scorify Golf" />
         <meta property="og:description" content="Answers to common questions about Scorify Golf — digital scoring, handicaps, payouts, team play, pricing, and more." />
         <link rel="canonical" href="https://www.scorifygolf.com/faq" />
-        <script type="application/ld+json">{JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "FAQPage",
-          "mainEntity": FAQS.flatMap(section => section.items.map(item => ({
-            "@type": "Question",
-            "name": item.q,
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": item.a,
-            },
-          }))),
-        })}</script>
+        <script type="application/ld+json">{ldJson(webPageLd({
+          ...PAGE, type: 'FAQPage', path: '/faq',
+          extra: {
+            mainEntity: FAQS.flatMap(section => section.items.map(item => ({
+              '@type': 'Question',
+              name: item.q,
+              acceptedAnswer: { '@type': 'Answer', text: item.a },
+            }))),
+          },
+        }))}</script>
       </Helmet>
 
       <div className="min-h-screen flex flex-col" style={{ background: '#fbfaf8', color: INK }}>

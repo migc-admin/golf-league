@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import Footer from '../components/ui/Footer'
 import SiteHeader from '../components/ui/SiteHeader'
-import { AUTHOR, AUTHOR_URL, SITE, authorPerson, authorPosts } from '../lib/author'
+import { AUTHOR, AUTHOR_PATH, AUTHOR_URL, SITE, authorPerson, authorPosts } from '../lib/author'
+import { webPageLd, ldJson } from '../lib/pageSchema'
 
 const GREEN = '#1B4332'
 const GOLD  = '#D4AF37'
@@ -16,24 +17,25 @@ function formatDate(dateStr) {
 
 export default function AuthorPage() {
   const posts = authorPosts()
+  const title = `${AUTHOR.name} — Founder, Scorify Golf`
   const description = `${AUTHOR.name}, ${AUTHOR.jobTitle}. Helps run a 40-player monthly golf league and writes Scorify Golf's guides for league directors.`
 
   return (
     <>
       <Helmet>
-        <title>{`${AUTHOR.name} — Founder, Scorify Golf`}</title>
+        <title>{title}</title>
         <meta name="description" content={description} />
         <meta property="og:title" content={`${AUTHOR.name} — Scorify Golf`} />
         <meta property="og:description" content={description} />
         <meta property="og:type" content="profile" />
         <link rel="canonical" href={AUTHOR_URL} />
-        <script type="application/ld+json">{JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'ProfilePage',
-          url: AUTHOR_URL,
-          mainEntity: authorPerson(),
-          hasPart: posts.map(p => ({ '@type': 'BlogPosting', headline: p.title, url: `${SITE}/blog/${p.slug}`, datePublished: p.date })),
-        })}</script>
+        <script type="application/ld+json">{ldJson(webPageLd({
+          title, description, type: 'ProfilePage', path: AUTHOR_PATH,
+          extra: {
+            mainEntity: authorPerson(),
+            hasPart: posts.map(p => ({ '@type': 'BlogPosting', headline: p.title, url: `${SITE}/blog/${p.slug}`, datePublished: p.date })),
+          },
+        }))}</script>
       </Helmet>
 
       <div className="min-h-screen flex flex-col" style={{ background: '#fbfaf8', color: INK }}>

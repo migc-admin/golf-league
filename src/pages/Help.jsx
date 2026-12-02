@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import Footer from '../components/ui/Footer'
 import SiteHeader from '../components/ui/SiteHeader'
+import { webPageLd, ldJson } from '../lib/pageSchema'
 
 const GREEN = '#1B4332'
 const GOLD  = '#D4AF37'
@@ -431,14 +432,20 @@ function HelpItem({ q, a }) {
   )
 }
 
+const PAGE = {
+  title: 'Help & Setup Guide — Scorify Golf',
+  description: 'Step-by-step guide to setting up your golf league, events, players, scoring, Team Play, and more in Scorify Golf.',
+}
+
 export default function Help() {
   return (
     <>
       <Helmet>
-        <title>Help & Setup Guide — Scorify Golf</title>
-        <meta name="description" content="Step-by-step guide to setting up your golf league, events, players, scoring, Team Play, and more in Scorify Golf." />
+        <title>{PAGE.title}</title>
+        <meta name="description" content={PAGE.description} />
         <meta property="og:title" content="Help & Setup Guide — Scorify Golf" />
         <link rel="canonical" href="https://www.scorifygolf.com/help" />
+        <script type="application/ld+json">{ldJson(webPageLd({ ...PAGE, path: '/help' }))}</script>
       </Helmet>
 
       <div className="min-h-screen flex flex-col" style={{ background: '#fbfaf8', color: INK }}>

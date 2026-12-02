@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import Footer from '../components/ui/Footer'
 import SiteHeader from '../components/ui/SiteHeader'
+import { webPageLd, ldJson } from '../lib/pageSchema'
 
 const GREEN = '#1B4332'
 const GOLD  = '#D4AF37'
@@ -17,6 +18,11 @@ const PLANNED = [
   'Score export to USGA-compatible handicap systems',
   'Stableford and Ryder Cup format improvements',
 ]
+
+const PAGE = {
+  title: "Roadmap — Scorify Golf | What's coming next",
+  description: "See what's planned for Scorify Golf and submit your own feature ideas. We build with league directors, not just for them.",
+}
 
 export default function Roadmap() {
   const [name,    setName]    = useState('')
@@ -37,9 +43,10 @@ export default function Roadmap() {
   return (
     <>
       <Helmet>
-        <title>Roadmap — Scorify Golf | What's coming next</title>
-        <meta name="description" content="See what's planned for Scorify Golf and submit your own feature ideas. We build with league directors, not just for them." />
+        <title>{PAGE.title}</title>
+        <meta name="description" content={PAGE.description} />
         <link rel="canonical" href="https://www.scorifygolf.com/roadmap" />
+        <script type="application/ld+json">{ldJson(webPageLd({ ...PAGE, path: '/roadmap' }))}</script>
       </Helmet>
       <div className="min-h-screen flex flex-col" style={{ background: '#fbfaf8', color: INK }}>
 

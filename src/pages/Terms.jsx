@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import Footer from '../components/ui/Footer'
 import SiteHeader from '../components/ui/SiteHeader'
+import { webPageLd, ldJson } from '../lib/pageSchema'
 
 const GREEN = '#1B4332'
 const INK   = '#1d1d1f'
@@ -17,13 +18,22 @@ function Section({ title, children }) {
   )
 }
 
+// Shown on the page and used in its JSON-LD dateModified. Update both fields together.
+const LAST_UPDATED = { iso: '2025-01-01', label: 'January 1, 2025' }
+
+const PAGE = {
+  title: 'Terms of Service — Scorify Golf',
+  description: 'Scorify Golf terms of service. Read our terms before using the platform.',
+}
+
 export default function Terms() {
   return (
     <>
       <Helmet>
-        <title>Terms of Service — Scorify Golf</title>
-        <meta name="description" content="Scorify Golf terms of service. Read our terms before using the platform." />
+        <title>{PAGE.title}</title>
+        <meta name="description" content={PAGE.description} />
         <link rel="canonical" href="https://www.scorifygolf.com/terms" />
+        <script type="application/ld+json">{ldJson(webPageLd({ ...PAGE, path: '/terms', dateModified: LAST_UPDATED.iso }))}</script>
       </Helmet>
 
       <div className="min-h-screen" style={{ background: '#fbfaf8' }}>
@@ -35,7 +45,7 @@ export default function Terms() {
             <h1 className="text-3xl font-bold mb-3" style={{ color: INK, letterSpacing: '-0.03em' }}>
               Terms of Service
             </h1>
-            <p className="text-sm" style={{ color: '#6b7280' }}>Last updated: January 1, 2025</p>
+            <p className="text-sm" style={{ color: '#6b7280' }}>Last updated: {LAST_UPDATED.label}</p>
           </div>
 
           <Section title="1. Acceptance of Terms">

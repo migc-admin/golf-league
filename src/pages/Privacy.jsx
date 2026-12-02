@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import Footer from '../components/ui/Footer'
 import SiteHeader from '../components/ui/SiteHeader'
+import { webPageLd, ldJson } from '../lib/pageSchema'
 
 const GREEN = '#1B4332'
 const INK   = '#1d1d1f'
@@ -26,13 +27,22 @@ function SubSection({ title, children }) {
   )
 }
 
+// Shown on the page and used in its JSON-LD dateModified. Update both fields together.
+const LAST_UPDATED = { iso: '2026-07-20', label: 'July 20, 2026' }
+
+const PAGE = {
+  title: 'Privacy Policy — Scorify Golf',
+  description: 'Scorify Golf privacy policy — how we collect, use, and protect your personal information under CCPA, CPRA, and applicable US state laws.',
+}
+
 export default function Privacy() {
   return (
     <>
       <Helmet>
-        <title>Privacy Policy — Scorify Golf</title>
-        <meta name="description" content="Scorify Golf privacy policy — how we collect, use, and protect your personal information under CCPA, CPRA, and applicable US state laws." />
+        <title>{PAGE.title}</title>
+        <meta name="description" content={PAGE.description} />
         <link rel="canonical" href="https://www.scorifygolf.com/privacy" />
+        <script type="application/ld+json">{ldJson(webPageLd({ ...PAGE, path: '/privacy', dateModified: LAST_UPDATED.iso }))}</script>
       </Helmet>
 
       <SiteHeader />
@@ -40,7 +50,7 @@ export default function Privacy() {
       {/* Hero */}
       <div style={{ background: GREEN }} className="px-6 pt-12 pb-16 text-center text-white">
         <h1 className="text-4xl font-bold mb-3" style={{ letterSpacing: '-0.03em' }}>Privacy Policy</h1>
-        <p className="text-sm opacity-70">Effective date: July 20, 2026 &nbsp;·&nbsp; Last updated: July 20, 2026</p>
+        <p className="text-sm opacity-70">Effective date: July 20, 2026 &nbsp;·&nbsp; Last updated: {LAST_UPDATED.label}</p>
       </div>
 
       {/* Content */}

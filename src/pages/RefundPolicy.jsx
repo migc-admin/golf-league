@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import Footer from '../components/ui/Footer'
 import SiteHeader from '../components/ui/SiteHeader'
+import { webPageLd, ldJson } from '../lib/pageSchema'
 
 const GREEN = '#1B4332'
 const INK   = '#1d1d1f'
@@ -25,13 +26,22 @@ function Callout({ children }) {
   )
 }
 
+// Shown on the page and used in its JSON-LD dateModified. Update both fields together.
+const LAST_UPDATED = { iso: '2026-07-21', label: 'July 21, 2026' }
+
+const PAGE = {
+  title: 'Refund Policy — Scorify Golf',
+  description: 'Scorify Golf refund and cancellation policy for monthly, annual, and one-time subscriptions.',
+}
+
 export default function RefundPolicy() {
   return (
     <>
       <Helmet>
-        <title>Refund Policy — Scorify Golf</title>
-        <meta name="description" content="Scorify Golf refund and cancellation policy for monthly, annual, and one-time subscriptions." />
+        <title>{PAGE.title}</title>
+        <meta name="description" content={PAGE.description} />
         <link rel="canonical" href="https://www.scorifygolf.com/refund-policy" />
+        <script type="application/ld+json">{ldJson(webPageLd({ ...PAGE, path: '/refund-policy', dateModified: LAST_UPDATED.iso }))}</script>
       </Helmet>
 
       <SiteHeader />
@@ -39,7 +49,7 @@ export default function RefundPolicy() {
       {/* Hero */}
       <div style={{ background: GREEN }} className="px-6 pt-12 pb-16 text-center text-white">
         <h1 className="text-4xl font-bold mb-3" style={{ letterSpacing: '-0.03em' }}>Refund Policy</h1>
-        <p className="text-sm opacity-70">Effective date: July 21, 2026 &nbsp;·&nbsp; Last updated: July 21, 2026</p>
+        <p className="text-sm opacity-70">Effective date: July 21, 2026 &nbsp;·&nbsp; Last updated: {LAST_UPDATED.label}</p>
       </div>
 
       {/* Content */}

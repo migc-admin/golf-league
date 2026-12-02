@@ -3,6 +3,8 @@ import { Helmet } from 'react-helmet-async'
 import Footer from '../components/ui/Footer'
 import { BLOG_POSTS } from '../lib/blogPosts'
 import SiteHeader from '../components/ui/SiteHeader'
+import { webPageLd, ldJson, ORG_ID } from '../lib/pageSchema'
+import { SITE, AUTHOR_URL } from '../lib/author'
 
 const GREEN = '#1B4332'
 const GOLD  = '#D4AF37'
@@ -12,17 +14,41 @@ function formatDate(dateStr) {
   return new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
 }
 
+const PAGE = {
+  title: 'Blog — Scorify Golf | Golf League Best Practices',
+  description: 'Tips and best practices for running golf leagues, tournaments, side games, scoring, and handicaps.',
+}
+
 const SORTED_POSTS = [...BLOG_POSTS].sort((a, b) => new Date(b.date) - new Date(a.date))
 
 export default function Blog() {
   return (
     <>
       <Helmet>
-        <title>Blog — Scorify Golf | Golf League Best Practices</title>
-        <meta name="description" content="Tips and best practices for running golf leagues, tournaments, side games, scoring, and handicaps." />
+        <title>{PAGE.title}</title>
+        <meta name="description" content={PAGE.description} />
         <meta property="og:title" content="Blog — Scorify Golf" />
         <meta property="og:description" content="Tips and best practices for running golf leagues, tournaments, side games, scoring, and handicaps." />
         <link rel="canonical" href="https://www.scorifygolf.com/blog" />
+        <script type="application/ld+json">{ldJson(webPageLd({
+          ...PAGE, type: 'CollectionPage', path: '/blog',
+          extra: {
+            mainEntity: {
+              '@type': 'Blog',
+              '@id': `${SITE}/blog#blog`,
+              name: 'Scorify Golf Blog',
+              publisher: { '@id': ORG_ID },
+              blogPost: SORTED_POSTS.map(p => ({
+                '@type': 'BlogPosting',
+                headline: p.title,
+                url: `${SITE}/blog/${p.slug}`,
+                datePublished: p.date,
+                dateModified: p.updated ?? p.date,
+                author: { '@id': `${AUTHOR_URL}#person` },
+              })),
+            },
+          },
+        }))}</script>
       </Helmet>
 
       <div className="min-h-screen flex flex-col" style={{ background: '#fbfaf8', color: INK }}>
