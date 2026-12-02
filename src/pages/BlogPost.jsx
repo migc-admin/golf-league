@@ -28,7 +28,11 @@ function RichText({ text }) {
   })
 }
 
-function Block({ block }) {
+function Block({ block, lead = false }) {
+  // The opening answer: same words, slightly larger so readers find it first.
+  if (lead) {
+    return <p className="text-base md:text-[17px] leading-relaxed mb-6" style={{ color: INK }}><RichText text={block.text} /></p>
+  }
   if (block.type === 'h2') {
     return <h2 className="text-xl font-bold mt-8 mb-3" style={{ color: INK }}>{block.text}</h2>
   }
@@ -121,18 +125,23 @@ export default function BlogPost() {
           <article className="max-w-3xl mx-auto px-6 py-14">
             <Link to="/blog" className="text-sm font-semibold" style={{ color: GREEN }}>← Back to Blog</Link>
 
-            <p className="text-xs font-bold uppercase tracking-widest mt-6 mb-3" style={{ color: GREEN }}>
-              {post.category} · {formatDate(post.date)}
-            </p>
-            <h1 className="text-3xl md:text-4xl font-bold mb-6" style={{ letterSpacing: '-0.02em', color: INK }}>
-              {post.title}
-            </h1>
-            <p className="text-sm mb-8" style={{ color: '#6b7280' }}>
-              By <Link to={AUTHOR_PATH} rel="author" className="font-semibold underline underline-offset-2" style={{ color: INK }}>{AUTHOR.name}</Link>, Founder of Scorify Golf
-              {post.updated && post.updated !== post.date && <> · Updated {formatDate(post.updated)}</>}
-            </p>
+            {/* Title area. Category, date and byline are deliberately not <p>
+                elements, so the first paragraph after the <h1> is the post's
+                answer-first opening (checked in blogPosts.test.js). */}
+            <header>
+              <div className="text-xs font-bold uppercase tracking-widest mt-6 mb-3" style={{ color: GREEN }}>
+                {post.category} · <time dateTime={post.date}>{formatDate(post.date)}</time>
+              </div>
+              <h1 className="text-3xl md:text-4xl font-bold mb-6" style={{ letterSpacing: '-0.02em', color: INK }}>
+                {post.title}
+              </h1>
+              <div className="text-sm mb-8" style={{ color: '#6b7280' }}>
+                By <Link to={AUTHOR_PATH} rel="author" className="font-semibold underline underline-offset-2" style={{ color: INK }}>{AUTHOR.name}</Link>, Founder of Scorify Golf
+                {post.updated && post.updated !== post.date && <> · Updated <time dateTime={post.updated}>{formatDate(post.updated)}</time></>}
+              </div>
+            </header>
 
-            {post.content.map((block, i) => <Block key={i} block={block} />)}
+            {post.content.map((block, i) => <Block key={i} block={block} lead={i === 0 && block.type === 'p'} />)}
 
             {related.length > 0 && (
               <div className="mt-14 pt-8" style={{ borderTop: '1px solid #ebe9e4' }}>

@@ -91,6 +91,21 @@ describe('getHomepageGuides', () => {
   })
 })
 
+describe('answer-first openings', () => {
+  // [link text](/url) counts as its link text
+  const words = t => t.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim().split(/\s+/).length
+
+  it('opens every post with a direct answer of 40-60 words, before any heading', () => {
+    for (const p of BLOG_POSTS) {
+      const [first] = p.content
+      expect(first.type, `${p.slug} first block`).toBe('p')
+      const n = words(first.text)
+      expect(n, `${p.slug} opening is ${n} words`).toBeGreaterThanOrEqual(40)
+      expect(n, `${p.slug} opening is ${n} words`).toBeLessThanOrEqual(60)
+    }
+  })
+})
+
 describe('llms.txt', () => {
   it('lists every blog post', () => {
     const txt = readFileSync(new URL('../../public/llms.txt', import.meta.url), 'utf8')
