@@ -80,7 +80,8 @@ export function moneyListSubtitle(config) {
   if (cfg.include_ctp) parts.push('closest to pin')
   if (cfg.include_long_drive) parts.push('long drive')
   if (cfg.include_low_putts) parts.push('low putts')
-  if (cfg.include_super_games) parts.push('super games')
+  if (cfg.include_super_skins) parts.push('Super Skins')
+  if (cfg.include_super_ctp) parts.push('Super CTP')
   if (cfg.include_blind_partners) parts.push('Blind Partners')
   if (parts.length === 0) return 'Season earnings.'
   return `Season earnings from ${list(parts)}.`

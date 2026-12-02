@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { STANDINGS_TOGGLES, DEFAULT_STANDINGS_CONFIG } from '../../lib/standingsBuckets'
+import { STANDINGS_TOGGLES, DEFAULT_STANDINGS_CONFIG, standingsConfig, togglesForEvents } from '../../lib/standingsBuckets'
 import { useAuth } from '../../hooks/useAuth'
 import { hasFeature as checkFeature } from '../../lib/features'
 import toast from 'react-hot-toast'
@@ -39,7 +39,7 @@ export function LeagueDetailView({ leagueSlug, containerLabel = 'League', roundL
   async function load(slug, leagueId) {
     const { data: evData } = await supabase
       .from('events')
-      .select('id, event_number, name, slug, event_date, status, season_year, display_order, course:courses(name)')
+      .select('id, event_number, name, slug, event_date, status, season_year, display_order, side_game_options, formats, course:courses(name)')
       .eq('league_id', leagueId)
       .order('display_order', { ascending: true, nullsFirst: false })
     setEvents(evData ?? [])
@@ -261,7 +261,7 @@ export function LeagueDetailView({ leagueSlug, containerLabel = 'League', roundL
       </div>
 
       {/* Standings Settings */}
-      <StandingsSettings league={league} onSaved={refreshLeague} />
+      <StandingsSettings league={league} events={events} onSaved={refreshLeague} />
 
       {/* Rules & bylaws (leagues only; trips have their own public page) */}
       {containerLabel === 'League' && <BylawsSettings league={league} orgSlug={orgSlug} />}
@@ -606,14 +606,22 @@ function formatDate(d) {
 // ─── Standings Settings ───────────────────────────────────────────────────────
 export { STANDINGS_TOGGLES, DEFAULT_STANDINGS_CONFIG }
 
-function StandingsSettings({ league, onSaved }) {
-  const config = { ...DEFAULT_STANDINGS_CONFIG, ...(league?.standings_config ?? {}) }
+function StandingsSettings({ league, events = [], onSaved }) {
+  const config = standingsConfig(league?.standings_config)
   const [saving, setSaving] = useState(false)
   const [local,  setLocal]  = useState(config)
 
   useEffect(() => {
-    setLocal({ ...DEFAULT_STANDINGS_CONFIG, ...(league?.standings_config ?? {}) })
+    setLocal(standingsConfig(league?.standings_config))
   }, [league])
+
+  // One switch per side game the season played. The current season, or the latest season with
+  // events when the current one hasn't started yet.
+  const seasonOf = ev => ev.season_year ?? league?.season_year
+  const seasons = [...new Set(events.map(seasonOf).filter(Boolean))].sort((a, b) => b - a)
+  const shownSeason = events.some(ev => seasonOf(ev) === league?.season_year) ? league?.season_year : seasons[0]
+  const seasonEvents = events.filter(ev => seasonOf(ev) === shownSeason)
+  const toggles = togglesForEvents(seasonEvents)
 
   function toggle(key) {
     setLocal(prev => ({ ...prev, [key]: !prev[key] }))
@@ -636,14 +644,19 @@ function StandingsSettings({ league, onSaved }) {
           <h2 className="text-base font-bold text-ink">Standings Settings</h2>
           <p className="text-xs text-ink-muted mt-0.5">Choose which games count toward season earnings on the public standings page.</p>
           <p className="text-xs text-ink-muted mt-0.5">Standings are kept separately for each league. Events in other leagues, including trips and special events, never count here.</p>
+          <p className="text-xs text-ink-muted mt-0.5">
+            {shownSeason
+              ? `Showing scoring plus every side game played in the ${shownSeason} season. Add a game to an event and its switch appears here.`
+              : 'Side game switches appear here once an event in this league uses them.'}
+          </p>
         </div>
         {dirty && (
           <Button size="sm" loading={saving} onClick={handleSave}>Save</Button>
         )}
       </div>
       <div className="space-y-3">
-        {STANDINGS_TOGGLES.map(({ key, label, description }) => (
-          <label key={key} className="flex items-start gap-3 cursor-pointer group">
+        {toggles.map(({ key, label, description }) => (
+          <label key={key} className="flex min-h-[44px] items-start gap-3 cursor-pointer group">
             <div className="relative mt-0.5 flex-shrink-0">
               <input
                 type="checkbox"

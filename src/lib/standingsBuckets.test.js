@@ -5,9 +5,9 @@ describe('bucketOfCategory', () => {
   it.each([
     ['Skins (Full Field) (2 skins)', 'skins'],
     ['Skins — Flight A (1 skin)', 'skins'],
-    ['Super Skins — Flight A (3 skins)', 'super_games'],
-    ['Super Skins (Full Field) (1 skin)', 'super_games'],
-    ['Super CTP — Hole 7, Flight A', 'super_games'],
+    ['Super Skins — Flight A (3 skins)', 'super_skins'],
+    ['Super Skins (Full Field) (1 skin)', 'super_skins'],
+    ['Super CTP — Hole 7, Flight A', 'super_ctp'],
     ['Closest to Pin — Hole 3 (Full Field)', 'ctp'],
     ['Long Drive (Full Field)', 'long_drive'],
     ['Long Drive — Flight B (Tied — split 2 ways)', 'long_drive'],
@@ -22,7 +22,7 @@ describe('bucketOfCategory', () => {
 
 describe('bucketOfKey', () => {
   it.each([
-    ['skins', 'skins'], ['skins_a', 'skins'], ['super_skins_b', 'super_games'], ['super_ctp_a_7', 'super_games'],
+    ['skins', 'skins'], ['skins_a', 'skins'], ['super_skins_b', 'super_skins'], ['super_ctp_a_7', 'super_ctp'],
     ['ctp_7', 'ctp'], ['long_drive_a', 'long_drive'], ['low_putts', 'low_putts'],
     ['blind_partners_a', 'blind_partners'], ['nassau_net_f9', 'nassau'], ['18_net_a_1st', 'scoring'],
   ])('%s -> %s', (key, bucket) => expect(bucketOfKey(key)).toBe(bucket))
@@ -32,7 +32,8 @@ describe('countsTowardStandings', () => {
   it('uses the defaults when a league has not set anything', () => {
     expect(countsTowardStandings('scoring', {})).toBe(true)
     expect(countsTowardStandings('skins', undefined)).toBe(true)
-    expect(countsTowardStandings('super_games', {})).toBe(false)
+    expect(countsTowardStandings('super_skins', {})).toBe(false)
+    expect(countsTowardStandings('super_ctp', {})).toBe(false)
     expect(countsTowardStandings('blind_partners', {})).toBe(false)
     expect(countsTowardStandings('low_putts', {})).toBe(false)
   })
@@ -68,5 +69,36 @@ describe('per-event exceptions', () => {
     expect(on).toEqual({ skins: true })
     expect(toggleOverride(on, 'skins', league)).toEqual({})
     expect(toggleOverride({}, 'ctp', league)).toEqual({ ctp: false })
+  })
+})
+
+import { bucketsInEvents, togglesForEvents } from './standingsBuckets'
+
+describe('Super Skins and Super CTP switches', () => {
+  it('carry over the old shared setting until each is set on its own', () => {
+    expect(countsTowardStandings('super_skins', { include_super_games: true })).toBe(true)
+    expect(countsTowardStandings('super_ctp', { include_super_games: true })).toBe(true)
+    expect(countsTowardStandings('super_ctp', { include_super_games: true, include_super_ctp: false })).toBe(false)
+    expect(standingsConfig({ include_super_games: true })).not.toHaveProperty('include_super_games')
+  })
+  it('apply an old event exception to both games', () => {
+    expect(countsForEvent('super_skins', {}, { super_games: true })).toBe(true)
+    expect(countsForEvent('super_ctp', {}, { super_games: true, super_ctp: false })).toBe(false)
+    expect(eventStandingsConfig({}, { super_games: true }).include_super_ctp).toBe(true)
+    expect(toggleOverride({ super_games: true }, 'super_ctp', {})).toEqual({ super_skins: true })
+  })
+})
+
+describe('switches shown for a season', () => {
+  const events = [
+    { side_game_options: ['skins_a', 'skins_b', 'ctp', 'super_ctp', 'track_putts'], formats: ['net_stroke_a'] },
+    { side_game_options: ['low_putts'], formats: ['net_stroke_nassau'] },
+  ]
+  it('lists the side games the season played', () => {
+    expect([...bucketsInEvents(events)].sort()).toEqual(['ctp', 'low_putts', 'nassau', 'skins', 'super_ctp'])
+  })
+  it('always shows Scoring, then the played games in the usual order', () => {
+    expect(togglesForEvents(events).map(t => t.bucket)).toEqual(['scoring', 'skins', 'ctp', 'low_putts', 'super_ctp', 'nassau'])
+    expect(togglesForEvents([]).map(t => t.bucket)).toEqual(['scoring'])
   })
 })
