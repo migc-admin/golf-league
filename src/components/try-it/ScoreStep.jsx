@@ -61,11 +61,11 @@ export default function ScoreStep({ scores, setScores, onSubmit }) {
   const restart = () => { setScores({}); setHoleIdx(0); setActive(0); setDone(false) }
 
   return (
-    <div className="grid lg:grid-cols-[minmax(0,400px)_1fr] gap-6 lg:gap-10 items-start">
+    <div className="grid lg:grid-cols-[minmax(0,400px)_1fr] gap-6 lg:gap-10 items-start lg:items-stretch">
 
       {/* ── Phone: scoring screen ─────────────────────────────── */}
-      <div className="rounded-[28px] p-2 mx-auto w-full max-w-[400px]" style={{ background: '#0a1a12', boxShadow: '0 24px 60px rgba(0,0,0,0.35)' }}>
-        <div className="rounded-[22px] overflow-hidden" style={{ background: '#fbfaf8' }}>
+      <div className="rounded-[28px] p-2 mx-auto w-full max-w-[400px] lg:flex lg:flex-col" style={{ background: '#0a1a12', boxShadow: '0 24px 60px rgba(0,0,0,0.35)' }}>
+        <div className="rounded-[22px] overflow-hidden lg:flex lg:flex-1 lg:flex-col" style={{ background: '#fbfaf8' }}>
           {/* Header */}
           <div className="bg-white px-4 pt-4 pb-3" style={{ borderBottom: `1px solid ${LINE}` }}>
             <div className="flex items-center justify-between mb-3">
@@ -191,7 +191,7 @@ export default function ScoreStep({ scores, setScores, onSubmit }) {
               </div>
 
               {/* Footer */}
-              <div className="flex items-center gap-2 px-3 py-3 bg-white" style={{ borderTop: `1px solid ${LINE}` }}>
+              <div className="flex items-center gap-2 px-3 py-3 bg-white lg:mt-auto" style={{ borderTop: `1px solid ${LINE}` }}>
                 <button type="button" onClick={() => goTo(Math.max(0, holeIdx - 1))} disabled={holeIdx === 0}
                   className="w-11 h-11 rounded-full text-lg disabled:opacity-30" style={{ background: '#f1efea', color: INK }} aria-label="Previous hole">←</button>
                 <button type="button" onClick={save} disabled={!holeComplete}
@@ -205,7 +205,7 @@ export default function ScoreStep({ scores, setScores, onSubmit }) {
       </div>
 
       {/* ── Leaderboard + skins ─────────────────────────────────── */}
-      <div className="space-y-5">
+      <div className="flex flex-col gap-5">
         <Panel title="Live leaderboard · Net" aside={
           <span className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: WIN }}>
             <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: WIN }} /> LIVE
@@ -237,8 +237,8 @@ export default function ScoreStep({ scores, setScores, onSubmit }) {
           </table>
         </Panel>
 
-        <Panel title={`Net skins · $${DEMO_SKINS_POT} pot`} aside={<p className="text-[11px]" style={{ color: MUTED }}>Ties carry over</p>}>
-          <div className="px-5 py-4">
+        <Panel className="lg:flex lg:flex-1 lg:flex-col" title={`Net skins · $${DEMO_SKINS_POT} pot`} aside={<p className="text-[11px]" style={{ color: MUTED }}>Ties carry over</p>}>
+          <div className="px-5 py-4 lg:flex lg:flex-1 lg:flex-col">
             <ul className="space-y-2 text-sm" aria-live="polite">
               {skins.holes.map(h => (
                 <li key={h.hole} className="flex items-center justify-between gap-3">
@@ -253,6 +253,7 @@ export default function ScoreStep({ scores, setScores, onSubmit }) {
                 </li>
               ))}
             </ul>
+            <div className="hidden lg:block lg:flex-1" aria-hidden="true" />
             <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${LINE}` }}>
               {skins.payouts.length > 0 ? (
                 <>
