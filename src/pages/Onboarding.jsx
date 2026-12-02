@@ -5,6 +5,7 @@
  * price/payment decision.
  * Free → /admin. Paid → Stripe payment link with org ID attached.
  */
+import { analytics } from '@heycatch/sdk'
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
@@ -124,6 +125,10 @@ export default function Onboarding() {
         }, { onConflict: 'id' })
 
       if (profErr) throw new Error(`Profile error: ${profErr.message}. Contact support at admin@scorifygolf.com`)
+
+      // Only the browser sees this finish (no server route of ours in the flow)
+      analytics.setIdentity(user.id, { ...(user.email ? { email: user.email } : {}), ...(fullName ? { name: fullName } : {}) }, { signup_date: user.created_at })
+      analytics.trackEvent('signup_completed', { plan_chosen: tier, billing: tier === 'free' ? null : billing })
 
       if (tier === 'free') {
         toast.success('Welcome to Scorify Golf!')

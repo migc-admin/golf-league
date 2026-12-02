@@ -28,5 +28,6 @@ export function isUnknownTopLevelPath(pathname, hostname) {
   if (!m) return false // "/" or a deeper path
   const seg = decodeURIComponent(m[1]).toLowerCase()
   if (seg.includes('.')) return false // files (llms.txt, sitemap.xml, ...) are served or 404'd by the host
+  if (/^[a-z0-9]$/.test(seg)) return false // /a-/z, /0-/9: HeyCatch short links (redirected in vercel.json)
   return !TOP_LEVEL_PAGES.has(seg)
 }

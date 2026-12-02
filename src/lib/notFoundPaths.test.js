@@ -11,7 +11,7 @@ describe('isUnknownTopLevelPath', () => {
     expect(isUnknownTopLevelPath('/abc', 'scorifygolf.com')).toBe(true)
   })
   it('lets real pages, the home page, deeper paths and files through', () => {
-    for (const p of ['/', '/pricing', '/blog', '/faq/', '/Login', '/migc/mulligans-island', '/blog/flights-vs-full-field', '/author/kevin-vargas', '/llms.txt', '/sitemap.xml']) {
+    for (const p of ['/x', '/7', '/', '/pricing', '/blog', '/faq/', '/Login', '/migc/mulligans-island', '/blog/flights-vs-full-field', '/author/kevin-vargas', '/llms.txt', '/sitemap.xml']) {
       expect(isUnknownTopLevelPath(p, WWW), p).toBe(false)
     }
   })

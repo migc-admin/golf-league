@@ -1,5 +1,6 @@
 {
   "redirects": [
+    { "source": "/:l([a-z0-9])", "destination": "/?utm_source=heycatch&utm_campaign=:l", "permanent": false },
     { "source": "/admin/migc-league/:eventSlug", "destination": "/admin/migc/migc-league/:eventSlug", "permanent": true },
     { "source": "/admin/migc-league",            "destination": "/admin/migc/migc-league",             "permanent": true },
     { "source": "/migc-league/:eventSlug/leaderboard", "destination": "/migc/migc-league/:eventSlug/leaderboard", "permanent": true },
@@ -18,7 +19,7 @@
         { "key": "Strict-Transport-Security",          "value": "max-age=63072000; includeSubDomains; preload" },
         { "key": "Referrer-Policy",                    "value": "strict-origin-when-cross-origin" },
         { "key": "Permissions-Policy",                 "value": "camera=(), microphone=(), geolocation=(), payment=()" },
-        { "key": "Content-Security-Policy",            "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://supabase.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.resend.com; frame-src https://www.google.com; frame-ancestors 'none';" }
+        { "key": "Content-Security-Policy",            "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://supabase.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.resend.com https://in.heycatch.ai; frame-src https://www.google.com; frame-ancestors 'none';" }
       ]
     },
     {

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { analytics as heycatch } from '@heycatch/sdk'
+import { getStoredConsent, saveConsent } from '../lib/consent'
 
 const GREEN = '#1B4332'
 const GOLD  = '#D4AF37'
-const STORAGE_KEY = 'scorify_cookie_consent'
 
 /**
  * Load GA4 script dynamically — only called after user accepts analytics.
@@ -22,25 +23,6 @@ function loadGA(measurementId) {
   window.gtag = gtag
   gtag('js', new Date())
   gtag('config', measurementId, { anonymize_ip: true })
-}
-
-/**
- * Read stored consent from localStorage.
- * Returns null if not yet set, or { necessary, analytics } object.
- */
-function getStoredConsent() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
-}
-
-function saveConsent(consent) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(consent))
-  } catch { /* storage unavailable */ }
 }
 
 export default function CookieBanner() {
@@ -62,19 +44,22 @@ export default function CookieBanner() {
     const consent = { necessary: true, analytics: true, ts: Date.now() }
     saveConsent(consent)
     loadGA(import.meta.env.VITE_GA_ID)
+    heycatch.optInCapturing()
     setVisible(false)
   }
 
   function handleSavePreferences() {
     const consent = { necessary: true, analytics, ts: Date.now() }
     saveConsent(consent)
-    if (analytics) loadGA(import.meta.env.VITE_GA_ID)
+    if (analytics) { loadGA(import.meta.env.VITE_GA_ID); heycatch.optInCapturing() }
+    else heycatch.optOutCapturing()
     setVisible(false)
   }
 
   function handleNecessaryOnly() {
     const consent = { necessary: true, analytics: false, ts: Date.now() }
     saveConsent(consent)
+    heycatch.optOutCapturing()
     setVisible(false)
   }
 
@@ -123,7 +108,7 @@ export default function CookieBanner() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-semibold text-gray-800">Analytics</p>
-              <p className="text-xs text-gray-400">Page views and usage patterns via Google Analytics. No personal data sold.</p>
+              <p className="text-xs text-gray-400">Page views and usage patterns via Google Analytics and HeyCatch. No personal data sold.</p>
             </div>
             <button
               onClick={() => setAnalytics(a => !a)}

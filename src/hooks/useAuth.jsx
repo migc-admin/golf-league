@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import * as Sentry from '@sentry/react'
+import { analytics } from '@heycatch/sdk'
 
 export const AuthContext = createContext(null)
 
@@ -30,6 +31,11 @@ export function AuthProvider({ children }) {
       // Tell Sentry who is logged in so errors are linked to a user
       if (data) {
         Sentry.setUser({ id: userId, email: data.email, role: data.role })
+        analytics.setIdentity(userId, {
+          ...(data.email ? { email: data.email } : {}),
+          ...(data.full_name ? { name: data.full_name } : {}),
+          ...(data.role ? { role: data.role } : {}),
+        })
       }
     } catch {
       setProfile(null)
@@ -70,6 +76,7 @@ export function AuthProvider({ children }) {
           setProfile(null)
           setLoading(false)
           Sentry.setUser(null)
+          analytics.resetIdentity()
         }
         // INITIAL_SESSION handled by getSession() above; USER_UPDATED etc: no-op
       }
@@ -90,6 +97,7 @@ export function AuthProvider({ children }) {
   async function signOut() {
     setUser(null)
     setProfile(null)
+    analytics.resetIdentity()
     await supabase.auth.signOut()
   }
 

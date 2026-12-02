@@ -4,6 +4,8 @@ import { BrowserRouter } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { HelmetProvider } from 'react-helmet-async'
 import * as Sentry from '@sentry/react'
+import { analytics } from '@heycatch/sdk'
+import { analyticsConsentGiven } from './lib/consent'
 import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import CookieBanner from './components/CookieBanner'
@@ -28,6 +30,14 @@ if (import.meta.env.VITE_SENTRY_DSN) {
     tracesSampleRate: 0.1,
   })
 }
+
+// HeyCatch product analytics. Capturing starts only once the visitor has allowed
+// analytics in the cookie banner (CookieBanner opts in/out when they choose).
+analytics.init({
+  projectKey: 'hck_pk_2DbW5hPnhFxD0TRe2x7b1UI--W8lqo5d',
+  install: { framework: 'vite-react', agent: 'claude-code' },
+  optOutCapturingByDefault: !analyticsConsentGiven(),
+})
 
 // After a deploy, a page opened earlier can ask for a script file that no longer exists.
 // Reload once to pick up the new version instead of leaving a blank page.
