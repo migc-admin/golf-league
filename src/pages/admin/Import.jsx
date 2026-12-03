@@ -1,7 +1,7 @@
 /**
  * CSV Import Page
  * Three tabs:
- *   1. Players  — upload a CSV of players to add to the global roster
+ *   1. Players  — update the roster from a CSV (Name, Email, Phone, GHIN) without overwriting anything on file
  *   2. Course   — upload a CSV of hole-by-hole course data
  *   3. Roster   — bulk-add existing players to an event with handicaps
  *
@@ -15,6 +15,7 @@ import { useAuth } from '../../hooks/useAuth'
 import Card, { CardHeader } from '../../components/ui/Card'
 import Button from '../../components/ui/Button'
 import toast from 'react-hot-toast'
+import { readRosterCsv, planRosterImport, describePlanRow } from '../../lib/rosterImport'
 
 export default function Import() {
   const [searchParams] = useSearchParams()
@@ -146,235 +147,165 @@ function PreviewTable({ headers, rows, statusKey = '_status', messageKey = '_mes
   )
 }
 
-// ─── Tab 1: Import Players ─────────────────────────────────────────
-const PLAYERS_TEMPLATE = `first_name,last_name,email,handicap_index,course_handicap,flight,role
-John,Smith,john@example.com,5.2,6,A,player
-Mike,Johnson,mike@example.com,11.1,13,A,player
-Tom,Williams,tom@example.com,15.3,,B,player
-Chris,Davis,chris@example.com,18.7,22,B,admin`
+// ─── Tab 1: Players (roster update) ────────────────────────────────
+// Name, Email, Phone, GHIN. Updates the roster without overwriting anything on file;
+// the rules live in lib/rosterImport.js. Adding players to an event with handicaps is
+// the Event Roster tab.
+const PLAYERS_TEMPLATE = `Name,Email,Phone,GHIN
+John Smith,john@example.com,555-555-0100,1234567
+Mary Johnson,,555-555-0101,
+Tom Williams,tom@example.com,,7654321
+`
+
+const PLAN_TONE = {
+  create:    'bg-status-active-bg text-status-active-text',
+  update:    'bg-status-active-bg text-status-active-text',
+  unchanged: 'bg-surface-high text-ink-muted',
+  error:     'bg-status-upcoming-bg text-status-upcoming-text',
+}
+const PLAN_LABEL = { create: 'New', update: 'Update', unchanged: 'No change', error: 'Check row' }
+
+async function loadOrgPlayers(orgId) {
+  const all = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('players')
+      .select('id, first_name, last_name, email, phone, ghin_number')
+      .eq('org_id', orgId).order('created_at').range(from, from + 999)
+    if (error) throw error
+    all.push(...(data ?? []))
+    if (!data || data.length < 1000) return all
+  }
+}
 
 function ImportPlayers() {
   const { user } = useAuth()
-  const [rows,      setRows]      = useState([])
-  const [headers,   setHeaders]   = useState([])
-  const [importing, setImporting] = useState(false)
-  const [done,      setDone]      = useState(false)
-  const [events,    setEvents]    = useState([])
-  const [eventId,   setEventId]   = useState('')
   const [orgId,     setOrgId]     = useState(null)
+  const [fileName,  setFileName]  = useState('')
+  const [plan,      setPlan]      = useState([])
+  const [missing,   setMissing]   = useState([])
+  const [planning,  setPlanning]  = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [result,    setResult]    = useState(null)
 
   useEffect(() => {
-    supabase
-      .from('events')
-      .select('id, event_number, event_date, status, league:leagues!inner(name, is_trip_league), course:courses(name, slope, rating, par)')
-      .eq('league.is_trip_league', false) // league events only; trip rounds aren't imported here
-      .order('event_date', { ascending: false })
-      .then(({ data }) => setEvents(data ?? []))
-    async function fetchOrgId() {
-      if (!user) return
-      const { data: profile } = await supabase.from('profiles').select('org_id').eq('id', user.id).single()
-      if (profile?.org_id) setOrgId(profile.org_id)
-    }
-    fetchOrgId()
+    if (!user) return
+    supabase.from('profiles').select('org_id').eq('id', user.id).single()
+      .then(({ data }) => { if (data?.org_id) setOrgId(data.org_id) })
   }, [user])
 
-  function handleFile(text) {
-    setDone(false)
-    const { headers, rows } = parseCSV(text)
-    setHeaders(headers)
-    setRows(rows.map(r => ({ ...r, _status: null, _message: null })))
+  async function handleFile(text, name) {
+    setResult(null)
+    setFileName(name ?? '')
+    const { rows, columns } = readRosterCsv(text)
+    const hasName = columns.includes('name') || (columns.includes('first') && columns.includes('last'))
+    setMissing(hasName ? [] : ['Name'])
+    if (!hasName || !orgId) { setPlan([]); if (!orgId) toast.error('Your organization is still loading. Try again in a moment.'); return }
+    setPlanning(true)
+    try {
+      setPlan(planRosterImport(rows, await loadOrgPlayers(orgId)))
+    } catch (err) {
+      toast.error(err.message ?? 'Could not load your roster')
+      setPlan([])
+    } finally {
+      setPlanning(false)
+    }
   }
 
   async function runImport() {
     setImporting(true)
-    const updated = [...rows]
-
-    // Load event course for course handicap calc if event selected
-    let eventCourse = null
-    if (eventId) {
-      const ev = events.find(e => e.id === eventId)
-      eventCourse = ev?.course ?? null
+    let created = 0, updated = 0, failed = 0
+    const next = [...plan]
+    for (let i = 0; i < next.length; i++) {
+      const p = next[i]
+      if (p.action === 'create') {
+        const { first_name, last_name, email, phone, ghin_number } = p.row
+        const { error } = await supabase.from('players').insert({ first_name, last_name, email, phone, ghin_number, intended_role: 'player', org_id: orgId })
+        if (error) { failed++; next[i] = { ...p, action: 'error', message: error.message } } else created++
+      } else if (p.action === 'update' && p.playerId) {
+        const { error } = await supabase.from('players').update(p.changes).eq('id', p.playerId).eq('org_id', orgId)
+        if (error) { failed++; next[i] = { ...p, action: 'error', message: error.message } } else updated++
+      }
     }
-
-    for (let i = 0; i < updated.length; i++) {
-      const row     = updated[i]
-      const first   = row['first_name']?.trim()
-      const last    = row['last_name']?.trim()
-      const email   = row['email']?.trim() || null
-      const hi      = parseFloat(row['handicap_index'])
-      const chRaw   = row['course_handicap']?.trim()
-      const chManual = chRaw !== '' && chRaw != null ? parseInt(chRaw, 10) : null
-      const flight  = row['flight']?.trim().toUpperCase() || null
-      const role    = row['role']?.trim().toLowerCase() || 'player'
-
-      if (!first || !last) {
-        updated[i] = { ...row, _status: 'error', _message: 'Missing name' }
-        continue
-      }
-      if (flight && flight !== 'A' && flight !== 'B') {
-        updated[i] = { ...row, _status: 'error', _message: 'Flight must be A or B' }
-        continue
-      }
-
-      // 1. Match by email
-      let playerId   = null
-      let wasMatched = false
-      if (email) {
-        const { data: byEmail } = await supabase
-          .from('players').select('id').eq('email', email).maybeSingle()
-        if (byEmail) { playerId = byEmail.id; wasMatched = true }
-      }
-
-      // 2. Match by first + last name (case-insensitive) if no email match
-      if (!playerId) {
-        const { data: byName } = await supabase
-          .from('players')
-          .select('id')
-          .ilike('first_name', first)
-          .ilike('last_name', last)
-          .limit(1)
-          .maybeSingle()
-        if (byName) { playerId = byName.id; wasMatched = true }
-      }
-
-      // 3. Create new player only if no match found
-      if (!playerId) {
-        const payload = { first_name: first, last_name: last, intended_role: role, org_id: orgId }
-        if (email) payload.email = email
-
-        const { data: newP, error } = await supabase.from('players').insert(payload).select('id').single()
-        if (error) {
-          updated[i] = { ...row, _status: 'error', _message: error.message }
-          setRows([...updated])
-          continue
-        }
-        playerId = newP.id
-
-        // Apply role to matching profile
-        if (email && role !== 'player') {
-          const { data: prof } = await supabase.from('profiles').select('id').eq('email', email).maybeSingle()
-          if (prof) await supabase.from('profiles').update({ role }).eq('id', prof.id)
-        }
-      }
-
-      // Enroll in event if selected
-      if (eventId && playerId) {
-        const { data: alreadyOn } = await supabase
-          .from('event_players').select('id').eq('event_id', eventId).eq('player_id', playerId).single()
-
-        if (!alreadyOn) {
-          // Use provided course_handicap if present; otherwise auto-calc from slope/rating/par
-          let course_handicap = chManual
-          if (course_handicap === null && eventCourse && !isNaN(hi)) {
-            const { slope, rating, par } = eventCourse
-            course_handicap = Math.round((hi * slope / 113) + (rating - par))
-          }
-          await supabase.from('event_players').insert({
-            event_id:                eventId,
-            player_id:               playerId,
-            handicap_index:          isNaN(hi) ? null : hi,
-            adjusted_handicap_index: isNaN(hi) ? null : hi,
-            course_handicap,
-            ...(flight ? { flight } : {}),
-          })
-        }
-      }
-
-      updated[i] = { ...row, _status: wasMatched ? 'matched' : 'imported', _message: null }
-      setRows([...updated])
-    }
-
+    setPlan(next)
     setImporting(false)
-    setDone(true)
-    const imported = updated.filter(r => r._status === 'imported').length
-    const matched  = updated.filter(r => r._status === 'matched').length
-    const skipped  = updated.filter(r => r._status === 'skipped').length
-    const errors   = updated.filter(r => r._status === 'error').length
-    toast.success(`Done — ${imported} created, ${matched} matched existing, ${skipped} skipped, ${errors} errors`)
+    setResult({ created, updated, failed })
+    if (failed) toast.error(`${failed} row${failed === 1 ? '' : 's'} could not be saved`)
+    else toast.success(`Roster updated: ${created} added, ${updated} updated`)
   }
 
-  const importedCount = rows.filter(r => r._status === 'imported').length
-  const pendingCount  = rows.filter(r => !r._status).length
+  const counts = plan.reduce((c, p) => ({ ...c, [p.action]: (c[p.action] ?? 0) + 1 }), {})
+  const toSave = (counts.create ?? 0) + plan.filter(p => p.action === 'update' && p.playerId).length
 
   return (
     <div className="space-y-5">
-      {/* Template */}
       <Card>
         <CardHeader
           title="Step 1 — Download the template"
-          subtitle="Fill it in with your players, then upload below"
+          subtitle="Name, Email, Phone and GHIN. Fill in what you have; leave the rest blank."
           action={
-            <Button
-              size="sm" variant="secondary"
-              onClick={() => downloadTemplate('players_template.csv', PLAYERS_TEMPLATE)}
-            >
-              ⬇ Template
+            <Button size="sm" variant="secondary" icon="download" onClick={() => downloadTemplate('players_template.csv', PLAYERS_TEMPLATE)}>
+              Template
             </Button>
           }
         />
         <div className="bg-ink rounded-sm px-4 py-3 text-xs text-surface-outline font-mono overflow-x-auto">
           <div className="text-ink-muted mb-1"># players_template.csv</div>
-          <div>first_name,last_name,email,handicap_index,course_handicap,flight,role</div>
-          <div className="text-ink-muted">John,Smith,john@example.com,5.2,6,A,player</div>
-          <div className="text-ink-muted">Mike,Johnson,mike@example.com,11.1,13,A,admin</div>
-          <div className="text-ink-muted">Tom,Williams,tom@example.com,15.3,,B,player</div>
+          {PLAYERS_TEMPLATE.trim().split('\n').map((l, i) => (
+            <div key={i} className={i === 0 ? '' : 'text-ink-muted'}>{l}</div>
+          ))}
         </div>
-        <ul className="mt-3 text-xs text-ink-muted space-y-1 list-disc list-inside">
-          <li><strong>first_name</strong> and <strong>last_name</strong> are required</li>
-          <li><strong>email</strong> is optional — used for matching first, then falls back to first+last name match. No duplicate profiles are created either way.</li>
-          <li><strong>handicap_index</strong> — USGA index (e.g. 14.2). Used to auto-calculate course handicap if <code>course_handicap</code> is not provided.</li>
-          <li><strong>course_handicap</strong> — optional. If provided, used directly (e.g. after win deductions). If blank, auto-calculated from slope/rating/par.</li>
-          <li><strong>flight</strong> — A or B. Only applied when enrolling in an event (optional).</li>
-          <li><strong>role</strong> — <code>player</code> (default), <code>admin</code>, or <code>scorekeeper</code></li>
-          <li>Players already in the system (matched by email or name) are reused — not duplicated. They are still enrolled in the selected event if one is chosen.</li>
+        <ul className="mt-3 text-sm text-ink-muted space-y-1.5 list-disc pl-5">
+          <li><strong className="text-ink">Nothing on file is overwritten.</strong> Blank cells change nothing, and a player's existing email, phone or GHIN is kept. New details only fill in what's missing.</li>
+          <li>Players are matched by email, then GHIN, then full name. Anyone not found is added to your roster.</li>
+          <li>You can also upload the file from <strong className="text-ink">Players → Export</strong>; its League and Events columns are ignored.</li>
+          <li>To add players to an event with handicaps and flights, use the <strong className="text-ink">Event Roster</strong> tab.</li>
         </ul>
       </Card>
 
-      {/* Optional: enroll in event */}
       <Card>
-        <CardHeader
-          title="Step 2 — Enroll in an event (optional)"
-          subtitle="If selected, players will also be added to this event with flight and course handicap."
-        />
-        <select
-          value={eventId}
-          onChange={e => setEventId(e.target.value)}
-          className="input bg-white"
-        >
-          <option value="">Skip — add to roster only</option>
-          {events.map(ev => (
-            <option key={ev.id} value={ev.id}>
-              {ev.league?.name} — Event #{ev.event_number} · {ev.course?.name} · {formatDate(ev.event_date)}
-            </option>
-          ))}
-        </select>
-      </Card>
-
-      {/* Upload */}
-      <Card>
-        <CardHeader title="Step 3 — Upload your CSV" />
+        <CardHeader title="Step 2 — Upload your CSV" subtitle={fileName ? `Loaded ${fileName}` : undefined} />
         <FileDropZone onFile={handleFile} />
+        {missing.length > 0 && (
+          <p className="mt-3 text-sm text-status-upcoming-text">This file has no Name column. Use the template's headings: Name, Email, Phone, GHIN.</p>
+        )}
+        {planning && <p className="mt-3 text-sm text-ink-muted">Checking your roster…</p>}
       </Card>
 
-      {/* Preview + import */}
-      {rows.length > 0 && (
+      {plan.length > 0 && (
         <Card>
           <CardHeader
-            title={`Step 4 — Review & Import (${rows.length} rows)`}
-            action={
-              !done && pendingCount > 0 && (
-                <Button onClick={runImport} loading={importing}>
-                  Import {pendingCount} Players
-                </Button>
-              )
-            }
+            title={`Step 3 — Review (${plan.length} row${plan.length === 1 ? '' : 's'})`}
+            subtitle={`${counts.create ?? 0} new · ${counts.update ?? 0} to update · ${counts.unchanged ?? 0} no change${counts.error ? ` · ${counts.error} to check` : ''}`}
+            action={!result && toSave > 0 && (
+              <Button onClick={runImport} loading={importing}>Save {toSave} change{toSave === 1 ? '' : 's'}</Button>
+            )}
           />
-          <PreviewTable headers={[...headers, '_status']} rows={rows} />
-          {done && importedCount > 0 && (
-            <p className="mt-3 text-sm text-fairway-700 font-medium">
-              ✓ {importedCount} player{importedCount !== 1 ? 's' : ''} added to your roster
-              {eventId ? ' and enrolled in the selected event' : ''}.
+          <div className="overflow-x-auto rounded-sm border border-surface-border">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-surface-container border-b border-surface-border text-left text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                  <th className="px-3 py-2">Row</th><th className="px-3 py-2">Player</th><th className="px-3 py-2">Result</th><th className="px-3 py-2">What happens</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-border">
+                {plan.map(p => (
+                  <tr key={p.line}>
+                    <td className="px-3 py-2 tabular-nums text-ink-muted">{p.line}</td>
+                    <td className="px-3 py-2 font-semibold text-ink whitespace-nowrap">{p.name || '—'}</td>
+                    <td className="px-3 py-2"><span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${PLAN_TONE[p.action]}`}>{PLAN_LABEL[p.action]}</span></td>
+                    <td className="px-3 py-2 text-ink-muted">{describePlanRow(p)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {result && (
+            <p className="mt-3 text-sm font-medium text-status-active-text">
+              Saved: {result.created} added, {result.updated} updated{result.failed ? `, ${result.failed} could not be saved (see rows marked Check row)` : ''}.
             </p>
+          )}
+          {!result && toSave === 0 && (
+            <p className="mt-3 text-sm text-ink-muted">Nothing to change. Your roster already has everything in this file.</p>
           )}
         </Card>
       )}
