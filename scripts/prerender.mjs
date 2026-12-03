@@ -20,7 +20,9 @@ const dist = path.join(root, 'dist')
 const template = fs.readFileSync(path.join(dist, 'index.html'), 'utf8')
 const { render, PRERENDER_ROUTES } = await import(pathToFileURL(path.join(root, '.prerender', 'entry-server.js')).href)
 
-fs.writeFileSync(path.join(dist, '200.html'), template)
+// 200.html is the shell for every page that isn't prerendered (leaderboards, scorecards...).
+// It must not claim the homepage's address, or shared links preview as the homepage.
+fs.writeFileSync(path.join(dist, '200.html'), template.replace(/<meta\s+property="og:url"[^>]*>\s*/g, ''))
 
 // Head tags in index.html that a page's own <Helmet> replaces (avoids duplicates).
 const REPLACEABLE = [
@@ -30,6 +32,8 @@ const REPLACEABLE = [
   ['property="og:description"',        /<meta\s+property="og:description"[^>]*>\s*/g],
   ['name="twitter:title"',             /<meta\s+name="twitter:title"[^>]*>\s*/g],
   ['name="twitter:description"',       /<meta\s+name="twitter:description"[^>]*>\s*/g],
+  ['property="og:url"',                /<meta\s+property="og:url"[^>]*>\s*/g],
+  ['property="og:type"',               /<meta\s+property="og:type"[^>]*>\s*/g],
 ]
 
 let ok = 0
@@ -51,6 +55,12 @@ for (const route of PRERENDER_ROUTES) {
         page = page.replace(new RegExp(`<meta\\s+name="twitter:${prop}"[^>]*>\\s*`, 'g'), '')
         extraHead += `<meta name="twitter:${prop}" content="${val}" />\n`
       }
+    }
+    // og:url: a page without its own takes its canonical address, never the homepage's
+    if (!head.includes('property="og:url"')) {
+      const canonical = head.match(/<link[^>]*rel="canonical"[^>]*href="([^"]+)"/)?.[1]
+      page = page.replace(/<meta\s+property="og:url"[^>]*>\s*/g, '')
+      if (canonical) extraHead += `<meta property="og:url" content="${canonical}" />\n`
     }
     page = page.replace('</head>', `${head}\n${extraHead}  </head>`)
     if (!page.includes('<div id="root"></div>')) throw new Error('root element not found in template')

@@ -127,10 +127,10 @@ export default function Home() {
   return (
     <>
     <Helmet>
-      <title>Scorify Golf — Golf League Management Software</title>
-      <meta name="description" content="Golf league management software for weekly, monthly, and season-long leagues: live scoring, leaderboards, handicaps, and payouts. Free to start." />
-      <meta property="og:title" content="Scorify Golf — Golf League Management Software" />
-      <meta property="og:description" content="Set up in minutes — online registration, digital scorecards, live leaderboards, and payouts. Free to start, no credit card required." />
+      <title>Scorify Golf · Golf league management</title>
+      <meta name="description" content="Live scoring, leaderboards, side games and payouts for golf leagues. Built for phones." />
+      <meta property="og:title" content="Scorify Golf · Golf league management" />
+      <meta property="og:description" content="Live scoring, leaderboards, side games and payouts for golf leagues. Built for phones." />
       <meta property="og:url" content="https://www.scorifygolf.com/" />
       <link rel="canonical" href="https://www.scorifygolf.com/" />
       <script type="application/ld+json">{JSON.stringify({
