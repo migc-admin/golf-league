@@ -12,6 +12,10 @@ import { getStrokesOnHole, getStrokeIndexForTee } from '../lib/engines/scoring'
 import { buildPairings, matchCH } from '../lib/engines/matchPoints'
 import { supabase } from '../lib/supabase'
 import { ActionButton } from './ui/Button'
+import '@fontsource/inter/400.css'
+import '@fontsource/inter/600.css'
+import '@fontsource/inter/700.css'
+import '@fontsource/inter/800.css'
 
 // ─── Mobile-safe PNG download ─────────────────────────────────────
 // iOS Safari ignores <a download> — open in new tab instead so user can long-press save
@@ -67,6 +71,9 @@ export function ExportScorecardsButton({ event, eventPlayers, course, orgName, o
     if (groupNums.length === 0) { setExportError('No groups assigned.'); return }
     setExporting(true)
     try {
+      // The scorecard is set in Inter; make sure every weight is loaded before capture
+      await Promise.all(['400', '600', '700', '800'].map(w => document.fonts?.load?.(`${w} 12px Inter`)))
+
       // Group codes are admin-only (event_group_codes), so fetch them at export time
       const { data: codeRow } = await supabase.from('event_group_codes').select('codes').eq('event_id', event.id).maybeSingle()
       const groupCodes = codeRow?.codes ?? {}
@@ -100,7 +107,7 @@ export function ExportScorecardsButton({ event, eventPlayers, course, orgName, o
         const qrUrl  = `${window.location.origin}/${orgSlug}/${event.league?.slug}/${event.slug}/scorecard?eid=${event.id}`
         const qrDataUrl = await QRCode.toDataURL(qrUrl, {
           width: 140, margin: 1,
-          color: { dark: GREEN, light: '#ffffff' },
+          color: { dark: SC.forest, light: '#ffffff' },
         })
 
         const node = containerRef.current
@@ -174,6 +181,60 @@ export function ExportScorecardsButton({ event, eventPlayers, course, orgName, o
   )
 }
 
+// ─── Scorecard style ──────────────────────────────────────────────
+// The group scorecard only. Match play cards and the handicap sheet keep the
+// GREEN / GOLD / BORDER constants above, so nothing else changes look.
+const SC = {
+  forest:    '#1F5135',
+  gold:      '#C9962B',
+  lightGold: '#E9C46A',
+  green1:    '#E3EEE6',   // header cells for INIT / HCP / NET / PUTTS
+  green2:    '#EEF4F0',   // INIT + HCP body cells, starting-hole tint
+  gold1:     '#FBEFD5',   // OUT / IN / TOT, long-drive tint (info rows)
+  gold2:     '#F6E6C2',   // OUT / IN / TOT on yardage + par rows
+  gold3:     '#FDF8EE',   // OUT / IN / TOT on player rows, long-drive tint (player rows)
+  paper:     '#FAF9F6',
+  line:      '#D6D4CC',
+  muted:     '#5F5E5A',
+  ink2:      '#4A4945',
+  ink:       '#1C1C1A',
+  white:     '#ffffff',
+  font:      'Inter, sans-serif',
+}
+const SC_COL_LABEL = 112   // player name / row label (holes and the rest stay COL_HOLE)
+const SC_HEADER_H  = 78
+const SC_FOOTER_H  = 64
+const SC_HEAD_ROW  = 22
+const SC_INFO_ROW  = 18
+const SC_RULE      = `1.5px solid ${SC.forest}`
+
+// A tee-colour dot. Very light tee colours (white, silver) get a fine outline so the dot still shows.
+function teeDot(color, size = 8) {
+  const c = color || SC.line
+  const light = isLightHex(c)
+  return el('span', {
+    display: 'inline-block', width: size + 'px', height: size + 'px', borderRadius: '50%',
+    background: c, flexShrink: '0', boxSizing: 'border-box',
+    border: light ? `1px solid ${SC.muted}` : 'none',
+  })
+}
+
+function isLightHex(hex) {
+  const h = String(hex).replace('#', '')
+  if (!/^[0-9a-f]{6}$/i.test(h)) return false
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16))
+  return (r * 299 + g * 587 + b * 114) / 1000 > 200
+}
+
+function strokeDot() {
+  return el('span', { display: 'inline-block', width: '5px', height: '5px', borderRadius: '50%', background: SC.forest })
+}
+
+function leagueInitials(name) {
+  const words = String(name ?? '').replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean)
+  return (words.slice(0, 3).map(w => w[0]).join('') || 'SG').toUpperCase()
+}
+
 // ─── Page: two cards stacked ──────────────────────────────────────
 function buildPage({ event, course, groupNum, players, code, qrDataUrl, ctpHoles, longDriveHole, orgName, startingHole, holeAssignStr, orgLogoUrl, globalFlightTeeMap }) {
   const page = el('div', {
@@ -182,16 +243,34 @@ function buildPage({ event, course, groupNum, players, code, qrDataUrl, ctpHoles
     display: 'flex', flexDirection: 'column',
     padding: PAD + 'px',
     boxSizing: 'border-box',
-    fontFamily: 'Manrope, sans-serif',
+    fontFamily: SC.font,
   })
   const opts = { event, course, groupNum, players, code, qrDataUrl, ctpHoles, longDriveHole, orgName, startingHole, holeAssignStr, orgLogoUrl, globalFlightTeeMap }
   page.appendChild(buildCard(opts))
-  page.appendChild(buildCutLine())
+  page.appendChild(buildScorecardCutLine())
   page.appendChild(buildCard(opts))
   return page
 }
 
-// ─── Cut line — dashed divider centered in the gap between stacked cards ──
+// ─── Cut line (scorecard) — dashed rule with "cut here" centred in the gap ──
+function buildScorecardCutLine() {
+  const wrap = el('div', {
+    height: GAP + 'px', flexShrink: '0',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    position: 'relative',
+  })
+  wrap.appendChild(el('div', {
+    position: 'absolute', left: '0', right: '0', top: '50%',
+    borderTop: `1px dashed ${SC.line}`,
+  }))
+  wrap.appendChild(txt('cut here', {
+    position: 'relative', background: '#ffffff', padding: '0 10px',
+    fontSize: '10px', color: SC.muted, letterSpacing: '0.04em', fontFamily: SC.font,
+  }))
+  return wrap
+}
+
+// ─── Cut line (match play cards) — unchanged ──────────────────────
 function buildCutLine() {
   const wrap = el('div', {
     height: GAP + 'px', flexShrink: '0',
@@ -216,6 +295,7 @@ function buildCard({ event, course, groupNum, players, code, qrDataUrl, ctpHoles
   const parPerHole  = course.par_per_hole  ?? []
   const strokeIndex = course.stroke_index  ?? []
   const courseTees  = course.tees          ?? []
+  const teeColor    = name => courseTees.find(t => t.name === name)?.color ?? null
 
   const eventDate = event.event_date
     ? new Date(event.event_date + 'T00:00:00').toLocaleDateString('en-US', {
@@ -233,227 +313,201 @@ function buildCard({ event, course, groupNum, players, code, qrDataUrl, ctpHoles
   // even when a group contains players of only one flight.
   const groupFlightSet = new Set(players.map(p => p.flight).filter(Boolean))
   const allFlights = new Set([...groupFlightSet, ...Object.keys(globalFlightTeeMap)])
-  const flightTeeLines = [...allFlights].sort().map(f => {
+  const teePills = [...allFlights].sort().map(f => {
     const t = players.find(p => p.flight === f && p.tee)?.tee ?? globalFlightTeeMap[f] ?? null
-    return t ? `Flight ${f} - ${t} Tees` : `Flight ${f}`
+    return { text: t ? `Flight ${f} · ${t} tees` : `Flight ${f}`, color: t ? teeColor(t) : null, hasTee: !!t }
   })
   // If no flights at all, fall back to tee names only
-  if (flightTeeLines.length === 0 && playerTeeNames.length > 0) {
-    flightTeeLines.push(...playerTeeNames.map(t => `${t} Tees`))
+  if (teePills.length === 0 && playerTeeNames.length > 0) {
+    teePills.push(...playerTeeNames.map(t => ({ text: `${t} tees`, color: teeColor(t), hasTee: true })))
   }
 
   const card = el('div', {
     width: CARD_W + 'px',
     height: CARD_H + 'px',
-    border: '2px solid ' + GREEN,
-    borderRadius: '6px',
+    background: SC.white,
+    border: SC_RULE,
+    borderRadius: '12px',
     overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column',
     boxSizing: 'border-box',
     flexShrink: '0',
+    fontFamily: SC.font,
+    color: SC.ink,
   })
 
-  // ── Header ──────────────────────────────────────────────────────
+  // ── Header (white): logo | eyebrow, title, meta | tee pills | group box ──
   const header = el('div', {
-    background: GREEN,
-    padding: '5px 10px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    height: SC_HEADER_H + 'px', boxSizing: 'border-box',
+    background: SC.white,
+    padding: '0 12px 0 14px',
+    display: 'flex', alignItems: 'center', gap: '12px',
     flexShrink: '0',
   })
 
-  // Left: club / event text (course name appears once, on the date line)
-  const hLeft = el('div', { flex: '1' })
-  hLeft.appendChild(txt(orgName ?? 'Scorify Golf', {
-    display: 'block', color: GOLD,
-    fontSize: '13px', fontWeight: '700', letterSpacing: '0.02em',
-  }))
-  hLeft.appendChild(txt(`Event #${event.event_number}`, {
-    display: 'block', color: '#ffffff', fontSize: '10px', marginTop: '1px',
-  }))
-  hLeft.appendChild(txt(`${course.name ?? ''} · ${eventDate}`, {
-    display: 'block', color: 'rgba(255,255,255,0.6)', fontSize: '9px', marginTop: '1px',
-  }))
-  header.appendChild(hLeft)
-
-  // Right: flight/tee lines + group badge, all inline (row)
-  const hRight = el('div', {
-    display: 'flex', alignItems: 'center', gap: '10px',
-  })
-
-  // Flight/tee lines stacked to the left of group badge
-  if (flightTeeLines.length > 0) {
-    const ftBlock = el('div', { textAlign: 'right' })
-    flightTeeLines.forEach(line => {
-      ftBlock.appendChild(txt(line, {
-        display: 'block', color: 'rgba(255,255,255,0.85)',
-        fontSize: '9px', fontWeight: '600', whiteSpace: 'nowrap',
-        lineHeight: '1.5',
-      }))
+  if (orgLogoUrl) {
+    const logo = document.createElement('img')
+    logo.src = orgLogoUrl
+    Object.assign(logo.style, { width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover', flexShrink: '0', border: `1px solid ${SC.line}`, boxSizing: 'border-box' })
+    header.appendChild(logo)
+  } else {
+    const badge = el('div', {
+      width: '40px', height: '40px', borderRadius: '50%', background: SC.forest, flexShrink: '0',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
     })
-    hRight.appendChild(ftBlock)
+    badge.appendChild(txt(leagueInitials(orgName), { color: SC.lightGold, fontSize: '13px', fontWeight: '800', letterSpacing: '0.02em' }))
+    header.appendChild(badge)
+  }
+
+  const hText = el('div', { flex: '1', minWidth: '0' })
+  const eyebrow = [orgName ?? 'Scorify Golf', event.name].filter(Boolean).join(' · ')
+  hText.appendChild(txt(eyebrow, {
+    display: 'block', color: SC.forest, fontSize: '10px', fontWeight: '700',
+    textTransform: 'uppercase', letterSpacing: '0.08em', lineHeight: '1.3',
+    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+  }))
+  hText.appendChild(txt(`Event #${event.event_number}`, {
+    display: 'block', color: SC.ink, fontSize: '18px', fontWeight: '800', lineHeight: '1.25', letterSpacing: '-0.01em',
+  }))
+  hText.appendChild(txt([course.name, eventDate].filter(Boolean).join(' · '), {
+    display: 'block', color: SC.muted, fontSize: '11px', lineHeight: '1.35',
+    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+  }))
+  header.appendChild(hText)
+
+  if (teePills.length > 0) {
+    const pills = el('div', { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: '0' })
+    teePills.forEach(p => {
+      const pill = el('div', {
+        display: 'inline-flex', alignItems: 'center', gap: '6px',
+        border: `1px solid ${SC.line}`, borderRadius: '999px', padding: '3px 10px',
+        background: SC.white, whiteSpace: 'nowrap',
+      })
+      if (p.hasTee) pill.appendChild(teeDot(p.color, 8))
+      pill.appendChild(txt(p.text, { fontSize: '10.5px', fontWeight: '600', color: SC.ink2 }))
+      pills.appendChild(pill)
+    })
+    header.appendChild(pills)
   }
 
   const teeTime = computeTeeTime(event.start_time, event.shotgun_start ? 0 : (event.tee_time_interval_mins ?? 10), groupNum)
-
-  const groupBadge = el('div', {
-    background: GOLD, color: '#1a1a1a',
-    fontWeight: '800', borderRadius: '5px', padding: '3px 10px',
-    whiteSpace: 'nowrap', flexShrink: '0', textAlign: 'center',
+  const groupBox = el('div', {
+    border: SC_RULE, borderRadius: '10px', padding: '4px 14px 4px',
+    background: SC.white, textAlign: 'center', flexShrink: '0', minWidth: '64px', boxSizing: 'border-box',
   })
-  const groupLine = txt(`Group ${groupNum}`, { display: 'block', fontSize: '16px', fontWeight: '800' })
-  groupBadge.appendChild(groupLine)
+  groupBox.appendChild(txt('Group', {
+    display: 'block', fontSize: '8.5px', fontWeight: '700', color: SC.muted,
+    textTransform: 'uppercase', letterSpacing: '0.12em', lineHeight: '1.2',
+  }))
+  groupBox.appendChild(txt(String(groupNum), {
+    display: 'block', fontSize: '30px', fontWeight: '800', color: SC.forest, lineHeight: '1',
+  }))
   if (teeTime) {
-    groupBadge.appendChild(txt(teeTime, {
-      display: 'block', fontSize: '11px', fontWeight: '700',
-      color: '#3a2a00', marginTop: '1px',
+    groupBox.appendChild(txt(teeTime, {
+      display: 'block', fontSize: '13px', fontWeight: '700', color: SC.ink, lineHeight: '1.2', marginTop: '2px', whiteSpace: 'nowrap',
     }))
   }
-  hRight.appendChild(groupBadge)
-  header.appendChild(hRight)
+  header.appendChild(groupBox)
   card.appendChild(header)
 
   // ── Score table ──────────────────────────────────────────────────
-  card.appendChild(buildTable({ course, parPerHole, strokeIndex, teesToShow, players, longDriveHole, startingHole }))
+  // Player rows take what is left of the card (about 40px), so 2 cards always fit the page.
+  const tableSpace = CARD_H - 3 - SC_HEADER_H - SC_FOOTER_H - SC_HEAD_ROW - SC_INFO_ROW * (teesToShow.length + 2) - 2
+  const playerRowH = Math.max(24, Math.min(40, Math.floor(tableSpace / 4)))
+  card.appendChild(buildTable({ course, parPerHole, strokeIndex, teesToShow, players, longDriveHole, startingHole, playerRowH }))
+  card.appendChild(el('div', { flex: '1', background: SC.white }))  // absorbs any spare height above the footer
 
   // ── Footer ───────────────────────────────────────────────────────
   const footer = el('div', {
-    display: 'flex', alignItems: 'center', gap: '10px',
-    padding: '5px 10px',
-    background: GRAY_BG,
-    borderTop: '2px solid ' + GREEN,
+    height: SC_FOOTER_H + 'px', boxSizing: 'border-box',
+    display: 'flex', alignItems: 'center', gap: '14px',
+    padding: '0 14px',
+    background: SC.paper,
+    borderTop: SC_RULE,
     flexShrink: '0',
   })
   if (qrDataUrl) {
+    const qrWrap = el('div', { background: SC.white, padding: '3px', borderRadius: '6px', border: `1px solid ${SC.line}`, flexShrink: '0', display: 'flex' })
     const img = document.createElement('img')
     img.src = qrDataUrl
-    img.style.cssText = 'width: 58px; height: 58px; flexShrink: 0;'
-    footer.appendChild(img)
+    Object.assign(img.style, { width: '48px', height: '48px', display: 'block' })
+    qrWrap.appendChild(img)
+    footer.appendChild(qrWrap)
   }
-  const ftxt = el('div')
+  const ftxt = el('div', { flexShrink: '0' })
   ftxt.appendChild(txt('Scan to enter scores', {
-    display: 'block', fontSize: '9px', color: '#6b7280', marginBottom: '2px',
+    display: 'block', fontSize: '10px', color: SC.muted, lineHeight: '1.3',
   }))
   if (code) {
-    const codeRow = el('div', { display: 'flex', alignItems: 'center', gap: '5px' })
-    codeRow.appendChild(txt('Access Code:', { fontSize: '10px', color: '#374151' }))
+    const codeRow = el('div', { display: 'flex', alignItems: 'baseline', gap: '8px' })
+    codeRow.appendChild(txt('Access code', { fontSize: '11px', color: SC.ink2, fontWeight: '600' }))
     codeRow.appendChild(txt(code, {
-      fontSize: '18px', fontWeight: '800', color: GREEN,
-      letterSpacing: '0.14em', fontFamily: 'Manrope, sans-serif',
+      fontSize: '24px', fontWeight: '800', color: SC.forest, letterSpacing: '0.2em', lineHeight: '1.15',
     }))
     ftxt.appendChild(codeRow)
   }
   footer.appendChild(ftxt)
 
-  // ── Competitions panel (Starting Hole + CTP + Long Drive) ────────
+  // ── Competitions (Starting hole + CTP + Long drive) ──────────────
   const hasCtp = ctpHoles && ctpHoles.length > 0
   const hasLd  = !!longDriveHole
   const hasStart = !!startingHole
   if (hasStart || hasCtp || hasLd) {
-    const panel = el('div', {
-      display: 'flex', gap: '10px', alignItems: 'stretch',
-    })
-
-    if (hasStart) {
-      const startBox = el('div', {
-        background: '#e8f0e8',
-        border: '1px solid #9dbf9d',
-        borderRadius: '8px',
-        padding: '6px 10px',
-        minWidth: '80px',
-        textAlign: 'center',
+    const panel = el('div', { display: 'flex', gap: '8px', alignItems: 'stretch', flexShrink: '0' })
+    const box = (label, value, bg) => {
+      const b = el('div', {
+        background: bg, border: `1px solid ${SC.line}`, borderRadius: '8px',
+        padding: '5px 10px', minWidth: '78px', textAlign: 'center', boxSizing: 'border-box',
       })
-      startBox.appendChild(txt('Starting Hole', {
-        display: 'block', fontSize: '8px', fontWeight: '700',
-        color: GREEN, textTransform: 'uppercase', letterSpacing: '0.05em',
-        marginBottom: '4px', textAlign: 'center',
+      b.appendChild(txt(label, {
+        display: 'block', fontSize: '8px', fontWeight: '700', color: SC.forest,
+        textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '3px',
       }))
-      startBox.appendChild(txt(holeAssignStr ? `#${holeAssignStr}` : `#${startingHole}`, {
-        display: 'block', fontSize: '13px', fontWeight: '800',
-        color: '#1a1a1a', letterSpacing: '0.03em', textAlign: 'center',
-      }))
-      panel.appendChild(startBox)
+      b.appendChild(txt(value, { display: 'block', fontSize: '13px', fontWeight: '800', color: SC.ink, letterSpacing: '0.02em' }))
+      return b
     }
-
-    if (hasCtp) {
-      const ctpBox = el('div', {
-        background: '#f0f7f0',
-        border: '1px solid #b6d8b6',
-        borderRadius: '8px',
-        padding: '6px 10px',
-        minWidth: '100px',
-        textAlign: 'center',
-      })
-      ctpBox.appendChild(txt('Closest to the Pin', {
-        display: 'block', fontSize: '8px', fontWeight: '700',
-        color: GREEN, textTransform: 'uppercase', letterSpacing: '0.05em',
-        marginBottom: '4px', textAlign: 'center',
-      }))
-      const holeNums = ctpHoles.map(h => `#${h}`).join('  ·  ')
-      ctpBox.appendChild(txt(holeNums, {
-        display: 'block', fontSize: '13px', fontWeight: '800',
-        color: '#1a1a1a', letterSpacing: '0.03em', textAlign: 'center',
-      }))
-      panel.appendChild(ctpBox)
-    }
-
-    if (hasLd) {
-      const ldBox = el('div', {
-        background: '#fffbe6',
-        border: '1px solid #f0d060',
-        borderRadius: '8px',
-        padding: '6px 10px',
-        minWidth: '80px',
-        textAlign: 'center',
-      })
-      ldBox.appendChild(txt('Long Drive', {
-        display: 'block', fontSize: '8px', fontWeight: '700',
-        color: '#7a5a00', textTransform: 'uppercase', letterSpacing: '0.05em',
-        marginBottom: '4px', textAlign: 'center',
-      }))
-      ldBox.appendChild(txt(`#${longDriveHole}`, {
-        display: 'block', fontSize: '13px', fontWeight: '800',
-        color: '#1a1a1a', letterSpacing: '0.03em', textAlign: 'center',
-      }))
-      panel.appendChild(ldBox)
-    }
-
+    if (hasStart) panel.appendChild(box('Starting hole', holeAssignStr ? `#${holeAssignStr}` : `#${startingHole}`, SC.green2))
+    if (hasCtp)   panel.appendChild(box('Closest to the pin', ctpHoles.map(h => `#${h}`).join('  ·  '), SC.white))
+    if (hasLd)    panel.appendChild(box('Long drive', `#${longDriveHole}`, SC.gold1))
     footer.appendChild(panel)
   }
 
-  // ── Org logo (bottom-right) ───────────────────────────────────────
-  if (orgLogoUrl) {
-    const logoWrap = el('div', { marginLeft: 'auto', flexShrink: '0' })
-    const logoImg = document.createElement('img')
-    logoImg.src = orgLogoUrl
-    logoImg.style.cssText = 'width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 2px solid ' + GREEN + ';'
-    logoWrap.appendChild(logoImg)
-    footer.appendChild(logoWrap)
+  // ── Legend (right) ───────────────────────────────────────────────
+  const legend = el('div', { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '14px', flexShrink: '0' })
+  const legendItem = (dots, text) => {
+    const item = el('div', { display: 'flex', alignItems: 'center', gap: '5px' })
+    const dw = el('span', { display: 'inline-flex', gap: '2px', alignItems: 'center' })
+    for (let i = 0; i < dots; i++) dw.appendChild(strokeDot())
+    item.appendChild(dw)
+    item.appendChild(txt(text, { fontSize: '10px', color: SC.muted, whiteSpace: 'nowrap' }))
+    return item
   }
+  legend.appendChild(legendItem(1, '= 1 handicap stroke'))
+  legend.appendChild(legendItem(2, '= 2 strokes'))
+  legend.appendChild(txt('Scorify Golf', { fontSize: '10px', fontWeight: '700', color: SC.forest, whiteSpace: 'nowrap' }))
+  footer.appendChild(legend)
 
   card.appendChild(footer)
-
   return card
 }
 
 // ─── Score table ─────────────────────────────────────────────────
-function buildTable({ course, parPerHole, strokeIndex, teesToShow, players, longDriveHole, startingHole }) {
+function buildTable({ course, parPerHole, strokeIndex, teesToShow, players, longDriveHole, startingHole, playerRowH = 40 }) {
   const tbl = document.createElement('table')
   tbl.style.cssText = `
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
     font-size: 10px;
-    font-family: Manrope, sans-serif;
-    flex: 1;
+    font-family: ${SC.font};
+    flex-shrink: 0;
   `
 
   // Colgroup — label + 18 holes + 7 equal-width special cols (OUT/INIT/IN/TOT/HCP/NET/PUTTS)
   const cg = document.createElement('colgroup')
   const colDefs = [
-    COL_LABEL,
+    SC_COL_LABEL,
     ...Array(9).fill(COL_HOLE),   // H1-9
     COL_HOLE,                      // OUT
     COL_HOLE,                      // INIT
@@ -468,193 +522,118 @@ function buildTable({ course, parPerHole, strokeIndex, teesToShow, players, long
   })
   tbl.appendChild(cg)
 
-  // ── Cell factories ───────────────────────────────────────────────
+  // Column indexes: 0 label, 1-9 holes, 10 OUT, 11 INIT, 12-20 holes, 21 IN, 22 TOT, 23 HCP, 24 NET, 25 PUTTS
+  const INIT_COL = 11
+
   function mkTd(content, opts = {}) {
     const {
-      bg = '#ffffff', color = '#111827', bold = false,
-      align = 'center', fontSize = '10px', border = true,
+      bg = SC.white, color = SC.ink, bold = false, align = 'center',
+      fontSize = '10px', height = SC_INFO_ROW, weight,
     } = opts
     const td = document.createElement('td')
     td.style.cssText = `
-      height: ${CELL_H}px;
+      height: ${height}px;
       text-align: ${align};
       vertical-align: middle;
       background: ${bg};
       color: ${color};
-      font-weight: ${bold ? '700' : '400'};
+      font-weight: ${weight ?? (bold ? '700' : '400')};
       font-size: ${fontSize};
-      border: ${border ? `1px solid ${BORDER}` : 'none'};
+      border: 1px solid ${SC.line};
       padding: 0 2px;
       white-space: nowrap;
       overflow: hidden;
       box-sizing: border-box;
+      line-height: 1;
     `
     td.textContent = String(content ?? '')
     return td
   }
 
-  // Score cell with optional stroke dots in upper-right
-  function mkScoreCell(strokes, opts = {}) {
-    const td = mkTd('', { bg: 'transparent', ...opts })
-    td.style.position = 'relative'
-    if (strokes > 0) {
-      const dotWrap = document.createElement('span')
-      dotWrap.style.cssText = `
-        position: absolute; top: 2px; right: 2px;
-        display: flex; gap: 1px; align-items: center;
-      `
-      for (let i = 0; i < Math.min(strokes, 2); i++) {
-        const dot = document.createElement('span')
-        dot.style.cssText = `
-          display: inline-block; width: 4px; height: 4px;
-          border-radius: 50%; background: #1a6b2f;
-        `
-        dotWrap.appendChild(dot)
-      }
-      td.appendChild(dotWrap)
-    }
-    return td
-  }
-
-  function mkLabel(content, opts = {}) {
-    const td = mkTd(content, { bg: GRAY_BG, color: '#374151', bold: true, align: 'left', fontSize: '9px', ...opts })
-    td.style.paddingLeft = '5px'
-    return td
-  }
-
-  // INIT cell — same solid border as all others, light green tint
-  function mkInitCell(content, opts = {}) {
-    return mkTd(content, {
-      bg: '#e8f0e8', color: GREEN, bold: true, fontSize: '9px',
-      ...opts,
+  // Finishing touches per row: the 1.5px forest rules either side of INIT, and under S.I.
+  function finishRow(tr, { ruleBelow = false } = {}) {
+    ;[...tr.children].forEach((td, i) => {
+      // Set on both neighbours too: in a collapsed table a tie with the grey grid line can go either way
+      if (i === INIT_COL) { td.style.borderLeft = SC_RULE; td.style.borderRight = SC_RULE }
+      if (i === INIT_COL - 1) td.style.borderRight = SC_RULE
+      if (i === INIT_COL + 1) td.style.borderLeft = SC_RULE
+      if (ruleBelow) td.style.borderBottom = SC_RULE
     })
-  }
-
-  // ── Helper: build a full row ─────────────────────────────────────
-  function addRow(rowDef) {
-    const {
-      label, labelBg = GRAY_BG, labelColor = '#374151', labelFontSize = '9px',
-      h1to9,           // array[9] of values
-      out,             // OUT cell value
-      initCell,        // INIT cell value/options
-      h10to18,         // array[9]
-      inVal, tot,
-      hcp, net, putts,
-      // style overrides
-      holeBg = '#ffffff', holeColor = '#111827', holeBold = false,
-      summBg = '#e8e8e4', summColor = '#1a1a1a',
-      skipLdHighlight = false,
-    } = rowDef
-
-    const LD_BG    = '#fffbe6'  // light yellow for long drive hole
-    const START_BG = '#e8f0e8'  // light green for starting hole (same as INIT)
-
-    const tr = document.createElement('tr')
-    tr.appendChild(mkLabel(label, { bg: labelBg, color: labelColor, fontSize: labelFontSize }))
-
-    // H1-9
-    ;(h1to9 ?? Array(9).fill('')).forEach((v, i) => {
-      const hNum  = i + 1
-      const isLd  = !skipLdHighlight && longDriveHole === hNum
-      const isSt  = !skipLdHighlight && startingHole === hNum
-      const bg = isLd
-        ? (holeBg === 'transparent' ? 'rgba(255,235,59,0.18)' : LD_BG)
-        : isSt
-          ? (holeBg === 'transparent' ? 'rgba(27,67,50,0.10)' : START_BG)
-          : holeBg
-      tr.appendChild(mkTd(v, { bg, color: holeColor, bold: holeBold }))
-    })
-    // OUT
-    tr.appendChild(mkTd(out ?? '', { bg: summBg, color: summColor, bold: true }))
-    // INIT
-    tr.appendChild(typeof initCell === 'object' && initCell !== null
-      ? (() => { const c = mkInitCell(initCell.val ?? ''); return c })()
-      : mkInitCell(initCell ?? '')
-    )
-    // H10-18
-    ;(h10to18 ?? Array(9).fill('')).forEach((v, i) => {
-      const hNum  = i + 10
-      const isLd  = !skipLdHighlight && longDriveHole === hNum
-      const isSt  = !skipLdHighlight && startingHole === hNum
-      const bg = isLd
-        ? (holeBg === 'transparent' ? 'rgba(255,235,59,0.18)' : LD_BG)
-        : isSt
-          ? (holeBg === 'transparent' ? 'rgba(27,67,50,0.10)' : START_BG)
-          : holeBg
-      tr.appendChild(mkTd(v, { bg, color: holeColor, bold: holeBold }))
-    })
-    // IN / TOT
-    tr.appendChild(mkTd(inVal ?? '', { bg: summBg, color: summColor, bold: true }))
-    tr.appendChild(mkTd(tot   ?? '', { bg: summBg, color: summColor, bold: true }))
-    // HCP / NET / PUTTS
-    tr.appendChild(mkTd(hcp   ?? '', { bg: '#deeede', color: GREEN,     bold: !!hcp }))
-    tr.appendChild(mkTd(net   ?? '', { bg: '#f0f8f0', color: '#111827' }))
-    tr.appendChild(mkTd(putts ?? '', { bg: '#f0f8f0', color: '#111827' }))
-
     tbl.appendChild(tr)
-    return tr
+  }
+
+  // Hole tint for long drive / starting hole (kept from before, now in palette colours)
+  function holeTint(h, base, playerRow = false) {
+    if (longDriveHole === h) return playerRow ? SC.gold3 : SC.gold1
+    if (startingHole === h)  return SC.green2
+    return base
   }
 
   // ── Row: Hole numbers ────────────────────────────────────────────
-  const holeNums = Array.from({ length: 9 }, (_, i) => i + 1)
-  addRow({
-    label: 'HOLE', labelBg: GREEN, labelColor: '#ffffff',
-    h1to9: holeNums, out: 'OUT', initCell: 'INIT',
-    h10to18: Array.from({ length: 9 }, (_, i) => i + 10), inVal: 'IN', tot: 'TOT',
-    hcp: 'HCP', net: 'NET', putts: 'PUTTS',
-    holeBg: GREEN, holeColor: '#ffffff', holeBold: true,
-    summBg: GOLD, summColor: '#1a1a1a',
-    skipLdHighlight: true,
-  })
+  {
+    const tr = document.createElement('tr')
+    const head = (v, bg, color, opts = {}) => mkTd(v, { bg, color, bold: true, height: SC_HEAD_ROW, fontSize: '11px', ...opts })
+    const label = head('Hole', SC.forest, SC.white, { align: 'left', fontSize: '9.5px' })
+    label.style.paddingLeft = '8px'
+    label.style.textTransform = 'uppercase'
+    label.style.letterSpacing = '0.1em'
+    tr.appendChild(label)
+    for (let h = 1; h <= 9; h++) tr.appendChild(head(h, SC.forest, SC.white))
+    tr.appendChild(head('OUT', SC.gold, SC.ink, { fontSize: '9.5px', weight: '800' }))
+    tr.appendChild(head('INIT', SC.green1, SC.forest, { fontSize: '9px' }))
+    for (let h = 10; h <= 18; h++) tr.appendChild(head(h, SC.forest, SC.white))
+    tr.appendChild(head('IN', SC.gold, SC.ink, { fontSize: '9.5px', weight: '800' }))
+    tr.appendChild(head('TOT', SC.gold, SC.ink, { fontSize: '9.5px', weight: '800' }))
+    tr.appendChild(head('HCP', SC.green1, SC.forest, { fontSize: '9px' }))
+    tr.appendChild(head('NET', SC.green1, SC.forest, { fontSize: '9px' }))
+    tr.appendChild(head('PUTTS', SC.green1, SC.forest, { fontSize: '9px' }))
+    finishRow(tr)
+  }
 
-  // ── Tee rows (yardage per hole) ──────────────────────────────────
+  // ── Info rows (tee yardage · PAR · S.I.) ─────────────────────────
+  function infoRow({ labelEl, holes, out, inVal, tot, color = SC.ink, bold = false, sumBg = SC.gold2, ruleBelow = false }) {
+    const tr = document.createElement('tr')
+    const label = mkTd('', { bg: SC.paper, align: 'left' })
+    label.style.paddingLeft = '8px'
+    label.appendChild(labelEl)
+    tr.appendChild(label)
+    for (let h = 1; h <= 9; h++)  tr.appendChild(mkTd(holes[h - 1] ?? '', { bg: holeTint(h, SC.paper), color, bold }))
+    tr.appendChild(mkTd(out ?? '', { bg: sumBg, color: SC.ink, bold: true }))
+    tr.appendChild(mkTd('', { bg: SC.green2 }))
+    for (let h = 10; h <= 18; h++) tr.appendChild(mkTd(holes[h - 1] ?? '', { bg: holeTint(h, SC.paper), color, bold }))
+    tr.appendChild(mkTd(inVal ?? '', { bg: sumBg, color: SC.ink, bold: true }))
+    tr.appendChild(mkTd(tot ?? '', { bg: sumBg, color: SC.ink, bold: true }))
+    tr.appendChild(mkTd('', { bg: SC.green2 }))
+    tr.appendChild(mkTd('', { bg: SC.paper }))
+    tr.appendChild(mkTd('', { bg: SC.paper }))
+    finishRow(tr, { ruleBelow })
+  }
+
   teesToShow.forEach(tee => {
     const yds   = tee.yardage ?? []
     const front = yds.slice(0, 9).reduce((a, b) => a + (b || 0), 0)
     const back  = yds.slice(9, 18).reduce((a, b) => a + (b || 0), 0)
-    const ratingSlope = (tee.rating && tee.slope) ? ` (${tee.rating}/${tee.slope})` : ''
-    const teeBg = tee.color
-      ? hexWithAlpha(tee.color, 0.12)
-      : '#f0f4ee'
-
-    addRow({
-      label: `${tee.name} Tees${ratingSlope}`,
-      labelBg: teeBg, labelColor: '#1a1a1a', labelFontSize: '7px',
-      h1to9:   yds.slice(0, 9).map(v => v || ''),
-      out:     front || '',
-      initCell: '',
-      h10to18: yds.slice(9, 18).map(v => v || ''),
-      inVal:  back || '',
-      tot:    (front + back) || '',
-      holeBg: teeBg, holeColor: '#1a1a1a',
-      summBg: '#dde8dd', summColor: '#1a1a1a',
+    const ratingSlope = (tee.rating && tee.slope) ? ` ${tee.rating}/${tee.slope}` : ''
+    const labelEl = el('span', { display: 'inline-flex', alignItems: 'center', gap: '5px' })
+    labelEl.appendChild(teeDot(tee.color, 7))
+    labelEl.appendChild(txt(`${tee.name}${ratingSlope}`, { fontSize: '8.5px', fontWeight: '600', color: SC.ink2 }))
+    infoRow({
+      labelEl,
+      holes: Array.from({ length: 18 }, (_, i) => yds[i] || ''),
+      out: front || '', inVal: back || '', tot: (front + back) || '',
     })
   })
 
-  // ── Row: Par ─────────────────────────────────────────────────────
   const fPar = parPerHole.slice(0, 9).reduce((a, b) => a + b, 0)
   const bPar = parPerHole.slice(9).reduce((a, b) => a + b, 0)
-  addRow({
-    label: 'PAR', labelBg: GRAY_BG, labelColor: '#374151',
-    h1to9:   parPerHole.slice(0, 9),
-    out:     fPar,
-    initCell: '',
-    h10to18: parPerHole.slice(9, 18),
-    inVal:  bPar, tot: fPar + bPar,
-    holeBg: GRAY_BG, holeColor: '#374151', holeBold: true,
-    summBg: '#e0e0dc',
+  infoRow({
+    labelEl: txt('PAR', { fontSize: '9px', fontWeight: '800', color: SC.ink, letterSpacing: '0.06em' }),
+    holes: parPerHole, out: fPar, inVal: bPar, tot: fPar + bPar, bold: true,
   })
 
-  // ── Row: Stroke Index ────────────────────────────────────────────
-  addRow({
-    label: 'S.I.', labelBg: '#efefed', labelColor: '#6b7280',
-    h1to9:   strokeIndex.slice(0, 9),
-    out:     '',
-    initCell: '',
-    h10to18: strokeIndex.slice(9, 18),
-    inVal: '', tot: '', hcp: '', net: '', putts: '',
-    holeBg: '#efefed', holeColor: '#6b7280',
-    summBg: '#efefed', summColor: '#9ca3af',
+  infoRow({
+    labelEl: txt('S.I.', { fontSize: '9px', fontWeight: '700', color: SC.muted, letterSpacing: '0.06em' }),
+    holes: strokeIndex, out: '', inVal: '', tot: '', color: SC.muted, sumBg: SC.gold1, ruleBelow: true,
   })
 
   // ── Player rows ──────────────────────────────────────────────────
@@ -675,49 +654,40 @@ function buildTable({ course, parPerHole, strokeIndex, teesToShow, players, long
     } else {
       nameLabel = `Player ${i + 1}`
     }
+    const initials = ep ? `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase() : ''
 
-    const initials = ep
-      ? `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase()
-      : ''
-
+    const H = playerRowH
     const tr = document.createElement('tr')
-    tr.appendChild(mkLabel(nameLabel, {
-      bg: 'transparent', color: ep ? '#111827' : '#b0b0b0', bold: false,
-    }))
+    const label = mkTd(nameLabel, {
+      align: 'left', height: H, fontSize: '12.5px',
+      color: ep ? SC.ink : SC.muted, weight: ep ? '700' : '400',
+    })
+    label.style.paddingLeft = '8px'
+    label.style.textOverflow = 'ellipsis'
+    tr.appendChild(label)
 
-    // H1-9 with stroke dots (+ long drive / starting hole highlight)
-    for (let h = 1; h <= 9; h++) {
+    const scoreCell = h => {
       const strokes = (ep && ch !== null) ? getStrokesOnHole(ch, playerSis[h - 1]) : 0
-      const bg = longDriveHole === h
-        ? 'rgba(255,235,59,0.18)'
-        : startingHole === h
-          ? 'rgba(27,67,50,0.10)'
-          : 'transparent'
-      tr.appendChild(mkScoreCell(strokes, { bg }))
+      const td = mkTd('', { bg: holeTint(h, SC.white, true), height: H })
+      td.style.position = 'relative'
+      if (strokes > 0) {
+        const dotWrap = el('span', { position: 'absolute', top: '3px', right: '3px', display: 'flex', gap: '2px', alignItems: 'center' })
+        for (let k = 0; k < Math.min(strokes, 2); k++) dotWrap.appendChild(strokeDot())
+        td.appendChild(dotWrap)
+      }
+      return td
     }
-    // OUT
-    tr.appendChild(mkTd('', { bg: 'transparent', color: '#374151', bold: true }))
-    // INIT
-    tr.appendChild(mkInitCell(initials))
-    // H10-18 with stroke dots (+ long drive / starting hole highlight)
-    for (let h = 10; h <= 18; h++) {
-      const strokes = (ep && ch !== null) ? getStrokesOnHole(ch, playerSis[h - 1]) : 0
-      const bg = longDriveHole === h
-        ? 'rgba(255,235,59,0.18)'
-        : startingHole === h
-          ? 'rgba(27,67,50,0.10)'
-          : 'transparent'
-      tr.appendChild(mkScoreCell(strokes, { bg }))
-    }
-    // IN / TOT
-    tr.appendChild(mkTd('', { bg: 'transparent', color: '#374151', bold: true }))
-    tr.appendChild(mkTd('', { bg: 'transparent', color: '#374151', bold: true }))
-    // HCP / NET / PUTTS
-    tr.appendChild(mkTd(ch !== null ? ch : '', { bg: '#deeede', color: GREEN, bold: ch !== null }))
-    tr.appendChild(mkTd('', { bg: '#f0f8f0', color: '#111827' }))
-    tr.appendChild(mkTd('', { bg: '#f0f8f0', color: '#111827' }))
 
-    tbl.appendChild(tr)
+    for (let h = 1; h <= 9; h++) tr.appendChild(scoreCell(h))
+    tr.appendChild(mkTd('', { bg: SC.gold3, bold: true, height: H }))
+    tr.appendChild(mkTd(initials, { bg: SC.green2, color: SC.forest, bold: true, height: H, fontSize: '11px' }))
+    for (let h = 10; h <= 18; h++) tr.appendChild(scoreCell(h))
+    tr.appendChild(mkTd('', { bg: SC.gold3, bold: true, height: H }))
+    tr.appendChild(mkTd('', { bg: SC.gold3, bold: true, height: H }))
+    tr.appendChild(mkTd(ch !== null ? ch : '', { bg: SC.green2, color: SC.forest, weight: '800', height: H, fontSize: '13px' }))
+    tr.appendChild(mkTd('', { height: H }))
+    tr.appendChild(mkTd('', { height: H }))
+    finishRow(tr)
   })
 
   return tbl
