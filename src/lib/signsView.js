@@ -1,6 +1,7 @@
 /**
  * The side game signs (closest to pin, long drive, custom competitions) as plain data.
- * Prize amounts use the same rule as the payout engine: the configured $ per player times the field.
+ * Prize amounts use the same rule as the payout engine: the configured $ per player times the field,
+ * or, with a fixed-total pool, the configured amount as the whole prize.
  */
 import { money } from './resultsView'
 
@@ -12,7 +13,8 @@ export function buildSignItems(event, eventPlayers = []) {
   const nonGuests = eventPlayers.filter(ep => !ep.is_guest)
   const field = nonGuests.length
   const flightCount = fl => nonGuests.filter(ep => ep.flight === fl).length
-  const prize = (rate, count) => (rate > 0 && count > 0 ? Math.round(rate * count * 100) / 100 : null)
+  const fixed = event?.payout_basis === 'fixed'
+  const prize = (rate, count) => (rate > 0 && (fixed || count > 0) ? Math.round(rate * (fixed ? 1 : count) * 100) / 100 : null)
   const items = []
 
   if (sides.includes('ctp')) {

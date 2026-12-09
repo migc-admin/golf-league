@@ -7,7 +7,16 @@
  * - skins_b / long_drive_b / 18_net_b_1st → × Flight B player count
  * - skins_c / long_drive_c / 18_net_c_1st → × Flight C player count
  * (any letter works — dynamic based on num_flights)
+ *
+ * Exception: when the prize pool is a "Fixed total" (payout_basis 'fixed'), each value is the
+ * prize itself in dollars, whatever the turnout (multiplier 1). "Separate buy-in" games are still
+ * $ per entrant either way, since only the players who opt in fund them.
  */
+
+/** True when payout_config values are whole-prize dollars rather than $ per player. */
+export function isFixedPrizes(event) {
+  return event?.payout_basis === 'fixed'
+}
 
 import { computeSkinsPayout } from './skins.js'
 import { baseSideGameKey, isBuyInEnabled, sideKeyFlight } from '../sideGames.js'
@@ -542,7 +551,7 @@ export function computePayouts(event, playerCount, leaderboards, sideGames, skin
     if (!dollarVal || dollarVal <= 0) continue
     const multiplier = keyMultiplier(key)
     const fl = multiplier.startsWith('flight_') ? multiplier.replace('flight_', '').toUpperCase() : null
-    const count = optInCount(key) ?? getFlightCount(fl)
+    const count = optInCount(key) ?? (isFixedPrizes(event) ? 1 : getFlightCount(fl))
     const amount = Math.round(dollarVal * count * 100) / 100
     const rankInfo = getRankInfo(key)
     if (rankInfo) {

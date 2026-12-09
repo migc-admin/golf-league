@@ -6,6 +6,8 @@
 import { computeSkinsForFlight, computeSuperSkins } from './engines/skins'
 import { getStrokesOnHole, getStrokeIndexForTee } from './engines/scoring'
 import { playerFullName, shortDateText } from './resultsView'
+import { isFixedPrizes } from './engines/payouts'
+import { baseSideGameKey, isBuyInEnabled } from './sideGames'
 
 // A single hole this far over par is not a real score (typo or bad sync), so the row is flagged.
 export const CHECK_OVER_PAR = 10
@@ -21,7 +23,7 @@ function oneView({ event, course, flightPlayers, allScores, flight, payoutKey, s
   skinsHoles.forEach(r => { winnerByHole[r.hole] = r.winner ?? null; carryByHole[r.hole] = r.carryoverIn ?? 0 })
 
   const key = payoutKey ?? (flight ? `skins_${flight.toLowerCase()}` : 'skins')
-  const pot = (event.payout_config?.[key] ?? 0) * flightPlayers.length
+  const pot = (event.payout_config?.[key] ?? 0) * (isFixedPrizes(event) && !isBuyInEnabled(event, baseSideGameKey(key)) ? 1 : flightPlayers.length)
   const totalSkins = sum(Object.values(playerSkins))
   const perSkin = totalSkins > 0 ? pot / totalSkins : 0
 

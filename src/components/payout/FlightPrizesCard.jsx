@@ -12,6 +12,8 @@
  * every flight has the SAME amounts: you edit Flight A and the others follow. Turn on "Different
  * amounts per flight" to edit each flight on its own. Either way the values are saved to the same
  * per-flight keys as before.
+ * With a fixed-total pool (`fixed`) each amount is the whole prize, so there is no "= $X" per
+ * flight and the last row is each flight's total instead of a per-player figure.
  *
  * Presentational and controlled: `onSet(keys, value)` is the page's existing setVal applied to each key.
  */
@@ -23,8 +25,9 @@ const n = v => Number(v) || 0
 
 export default function FlightPrizesCard({
   table, flightLetters, flightCounts, config, multiplierOf, onSet,
-  different, onToggleDifferent, locked = false, className = '',
+  different, onToggleDifferent, locked = false, fixed = false, className = '',
 }) {
+  const unit = fixed ? 'Enter the dollar amount for each prize.' : 'Values are dollars per player.'
   if (table.length === 0) return null
 
   // Per-flight sums for the subtotal row.
@@ -45,8 +48,8 @@ export default function FlightPrizesCard({
           <h2 className="text-lg font-bold text-ink">Flight prizes</h2>
           <p className="mt-0.5 text-sm text-ink-muted">
             {different
-              ? 'Each flight has its own amounts. Values are dollars per player.'
-              : 'Every flight pays the same amounts. Edit Flight A and the others follow. Values are dollars per player.'}
+              ? `Each flight has its own amounts. ${unit}`
+              : `Every flight pays the same amounts. Edit Flight A and the others follow. ${unit}`}
           </p>
         </div>
         {flightLetters.length > 1 && (
@@ -76,12 +79,12 @@ export default function FlightPrizesCard({
           </thead>
           <tbody>
             {table.map(g => (
-              <FragmentRows key={g.family} group={g} {...{ flightLetters, config, multiplierOf, onSet, different, locked }} />
+              <FragmentRows key={g.family} group={g} {...{ flightLetters, config, multiplierOf, onSet, different, locked, fixed }} />
             ))}
             <tr className="border-t-2 border-surface-border bg-surface-container font-semibold text-ink">
-              <th scope="row" className="py-3 pr-3 pl-2 text-left">Per player</th>
+              <th scope="row" className="py-3 pr-3 pl-2 text-left">{fixed ? 'Flight total' : 'Per player'}</th>
               {flightLetters.map(l => (
-                <td key={l} className="px-3 py-3 tabular-nums">{money(perPlayer[l])} · {money(totals[l])}</td>
+                <td key={l} className="px-3 py-3 tabular-nums">{fixed ? money(totals[l]) : `${money(perPlayer[l])} · ${money(totals[l])}`}</td>
               ))}
               <td className="py-3 pl-3 pr-2 text-right tabular-nums">{money(grand)}</td>
             </tr>
@@ -92,7 +95,7 @@ export default function FlightPrizesCard({
   )
 }
 
-function FragmentRows({ group, flightLetters, config, multiplierOf, onSet, different, locked }) {
+function FragmentRows({ group, flightLetters, config, multiplierOf, onSet, different, locked, fixed }) {
   return (
     <>
       <tr>
@@ -115,12 +118,12 @@ function FragmentRows({ group, flightLetters, config, multiplierOf, onSet, diffe
                 <td key={l} className="px-3 py-2">
                   <div className="flex items-center gap-2">
                     <PrizeInput
-                      label={`${group.label} ${r.prize} Flight ${l} dollars per player`}
+                      label={`${group.label} ${r.prize} Flight ${l} ${fixed ? 'prize in dollars' : 'dollars per player'}`}
                       value={config[key]}
                       disabled={locked || mirrored}
                       onChange={v => onSet(different ? [key] : keys, v)}
                     />
-                    <span className="text-xs tabular-nums text-ink-muted">= {money(n(config[key]) * multiplierOf(key))}</span>
+                    {!fixed && <span className="text-xs tabular-nums text-ink-muted">= {money(n(config[key]) * multiplierOf(key))}</span>}
                   </div>
                 </td>
               )

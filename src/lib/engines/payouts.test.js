@@ -173,6 +173,24 @@ describe('computePayouts — fixed pot', () => {
     const { totalPot } = computePayouts(event, 2, lb, [], {}, { A: 2 })
     expect(totalPot).toBe(500)
   })
+
+  it('pays each prize as the dollar amount entered, whatever the turnout', () => {
+    const p1 = makePlayer('p1', 'A', 18)
+    const p2 = makePlayer('p2', 'A', 5)
+    const scores = [...makeScores('p1', 5), ...makeScores('p2', 5)]
+    const event = {
+      entry_fee: 0,
+      payout_basis: 'fixed',
+      payout_fixed_total: 400,
+      payout_config: { '18_net_a_1st': 250, '18_net_a_2nd': 100, ctp_17: 50 },
+    }
+    const sideGames = [{ game_type: 'ctp', hole_number: 17, winner_player_id: 'p2' }]
+    const lb = computeLeaderboards([p1, p2], scores, course)
+    const { byPlayer, totalAllocated } = computePayouts(event, 2, lb, sideGames, {}, { A: 2 })
+    expect(byPlayer.find(p => p.playerId === 'p1').total).toBe(250)
+    expect(byPlayer.find(p => p.playerId === 'p2').total).toBe(150) // 2nd $100 + CTP $50
+    expect(totalAllocated).toBe(400)
+  })
 })
 
 

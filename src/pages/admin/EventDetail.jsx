@@ -2602,7 +2602,16 @@ function TabGroups({ event, eventPlayers, onUpdated, orgSlug, allScores, course 
     return null
   }
 
-  function handleDragStart({ active }) { setActiveId(active.id) }
+  // The group a player was in when the drag began. onDragOver moves the player into the
+  // new group while dragging, so by drop time the "from" group is already the new one.
+  const dragOriginRef = useRef(null)
+  const containersRef = useRef(containers)
+  containersRef.current = containers
+
+  function handleDragStart({ active }) {
+    setActiveId(active.id)
+    dragOriginRef.current = findContainer(active.id)
+  }
 
   function handleDragOver({ active, over }) {
     if (!over) return
@@ -2629,29 +2638,26 @@ function TabGroups({ event, eventPlayers, onUpdated, orgSlug, allScores, course 
     })
   }
 
-  async function handleDragEnd({ active, over }) {
+  function handleDragEnd({ active, over }) {
     setActiveId(null)
-    if (!over) return
+    const origin = dragOriginRef.current
+    dragOriginRef.current = null
+    const current = containersRef.current
+    const nowIn = findContainer(active.id)
+    const changedGroup = origin != null && nowIn != null && origin !== nowIn
 
-    const fromKey = findContainer(active.id)
-    let toKey = findContainer(over.id)
-    if (!toKey) toKey = over.id
-
-    // Reorder within same container
-    if (fromKey === toKey) {
-      setContainers(prev => {
-        const members = scorersFirst(prev[fromKey] ?? [], scorerSetFor(fromKey, prev[fromKey] ?? []))
-        const from = members.findIndex(ep => ep.id === active.id)
-        const to   = members.findIndex(ep => ep.id === over.id)
-        if (from === -1 || to === -1 || from === to) return prev
-        const next = { ...prev, [fromKey]: arrayMove(members, from, to) }
-        persistContainers(next)
-        return next
-      })
-    } else {
-      // Cross-container move was handled in onDragOver; persist current state
-      persistContainers(containers)
+    // Reorder within the group the player ended up in, when dropped on another player there
+    let next = current
+    if (over && nowIn && over.id !== active.id && (findContainer(over.id) ?? over.id) === nowIn) {
+      const members = scorersFirst(current[nowIn] ?? [], scorerSetFor(nowIn, current[nowIn] ?? []))
+      const from = members.findIndex(ep => ep.id === active.id)
+      const to   = members.findIndex(ep => ep.id === over.id)
+      if (from !== -1 && to !== -1 && from !== to) next = { ...current, [nowIn]: arrayMove(members, from, to) }
     }
+
+    if (next !== current) setContainers(next)
+    // Save whenever the player changed group (onDragOver already moved them) or the order changed
+    if (changedGroup || next !== current) persistContainers(next)
   }
 
   // Tap-to-move alternative to drag-and-drop — the drag handle is awkward on touch,
@@ -2684,14 +2690,21 @@ function TabGroups({ event, eventPlayers, onUpdated, orgSlug, allScores, course 
           )
         })
       }
-      await Promise.all(updates)
+      // Supabase returns errors instead of throwing, so check each result
+      const failed = (await Promise.all(updates)).find(r => r.error)
+      if (failed) throw failed.error
       onUpdated()
     } catch (err) {
       toast.error('Save failed: ' + err.message)
+      onUpdated() // reload so the page shows what is actually saved
     } finally {
       setSaving(false)
     }
   }
+
+  // Flight letters set in Event Details (none when flights are off)
+  const numFlights = event.num_flights ?? (event.use_flights ? 2 : 0)
+  const flightLetters = Array.from({ length: numFlights }, (_, i) => String.fromCharCode(65 + i))
 
   // Derived convenience
   const ungrouped = containers['ungrouped'] ?? []
@@ -2951,9 +2964,14 @@ function TabGroups({ event, eventPlayers, onUpdated, orgSlug, allScores, course 
           </DragOverlay>
         </DndContext>
 
-        <p className="mt-4 text-xs text-ink-muted">
-          Flight tags: <strong className="text-ink">A</strong> = Flight A, <strong className="text-ink">B</strong> = Flight B.
-        </p>
+        {flightLetters.length > 0 && (
+          <p className="mt-4 text-xs text-ink-muted">
+            Flight tags:{' '}
+            {flightLetters.map((l, i) => (
+              <span key={l}>{i > 0 && ', '}<strong className="text-ink">{l}</strong> = Flight {l}</span>
+            ))}.
+          </p>
+        )}
       </section>
     </div>
   )
@@ -3082,6 +3100,8 @@ function TabPayoutConfig({ event, eventPlayers, course, onUpdated, onGoToOvervie
       const idsInFlight = new Set(nonGuestPlayers.filter(ep => ep.flight === fl).map(ep => ep.player_id))
       return opted.filter(pid => idsInFlight.has(pid)).length
     }
+    // Fixed total: the amount entered is the whole prize, whatever the turnout
+    if (payoutBasis === 'fixed') return 1
     // Full-field keys
     if (key === 'low_putts' || key.startsWith('ctp_') || key === 'skins' || key === 'long_drive') return totalPlayers
     if (!hasFlights && (key.startsWith('18_net_') || key.startsWith('18_gross_') || key.startsWith('f9_') || key.startsWith('b9_') || key.startsWith('stf_net_'))) return totalPlayers
@@ -3175,12 +3195,13 @@ function TabPayoutConfig({ event, eventPlayers, course, onUpdated, onGoToOvervie
           table={flightTable} flightLetters={flightLetters} flightCounts={flightCounts}
           config={config} multiplierOf={getMultiplier} onSet={setMany}
           different={different} onToggleDifferent={toggleDifferent} locked={locked}
+          fixed={payoutBasis === 'fixed'}
         />
       )}
 
       <FullFieldPrizesCard
         keys={fieldKeys} config={config} multiplierOf={getMultiplier} totalPlayers={totalPlayers}
-        onSet={setMany} locked={locked}
+        onSet={setMany} locked={locked} fixed={payoutBasis === 'fixed'}
         title={hasFlights ? 'Side game prizes' : 'Prizes'} subtotalLabel={hasFlights ? 'Side games' : 'All players'}
       />
 
@@ -3989,7 +4010,7 @@ function PayoutPage({ event, eventPlayers, allScores, sideGames, course, onUpdat
   }
 
   const tiles = [
-    { label: 'Total pot', value: payMoney(totalPot), helper: `${nonGuest.length} players × ${payMoney(event.entry_fee)}${(results?.buyInPotTotal ?? 0) > 0 ? ` + ${payMoney(results.buyInPotTotal)} buy-ins` : ''}` },
+    { label: 'Total pot', value: payMoney(totalPot), helper: `${event.payout_basis === 'fixed' && event.payout_fixed_total ? 'Fixed pot' : `${nonGuest.length} players × ${payMoney(event.entry_fee)}`}${(results?.buyInPotTotal ?? 0) > 0 ? ` + ${payMoney(results.buyInPotTotal)} buy-ins` : ''}` },
     { label: 'Allocated', value: `${alloc.percent}%`, helper: alloc.status === 'balanced' ? `Balanced · ${payMoney(totalPot)}` : alloc.text, tone: alloc.status === 'balanced' ? 'good' : 'warn' },
     { label: 'Players paid', value: `${paid.paid} of ${nonGuest.length}`, helper: Object.entries(paid.perFlight).map(([f, n]) => `Flight ${f} ${n}`).join(' · ') || ' ' },
     { label: 'Ties split', value: tiedPrizeCount(byCategory), helper: 'Prizes shared equally' },
