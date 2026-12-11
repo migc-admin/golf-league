@@ -1,5 +1,5 @@
 // Local preview of an event link card (not part of the build).
-//   node scripts/og-preview.mjs <org> <league> <event> <out.png>
+//   node scripts/og-preview.mjs <org> <league> <event> <out.png> [opt-in]
 // Reads public event data with the anon key in .env, draws the card exactly as
 // /api/og/event does, and writes a PNG.
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -10,8 +10,8 @@ import { eventImageElement } from '../src/lib/ogEventImage.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const env = Object.fromEntries(readFileSync(`${root}.env`, 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]))
-const [orgSlug, leagueSlug, eventSlug, out = 'og-event-preview.png'] = process.argv.slice(2)
-const path = { orgSlug, leagueSlug, eventSlug }
+const [orgSlug, leagueSlug, eventSlug, out = 'og-event-preview.png', page = 'event'] = process.argv.slice(2)
+const path = { orgSlug, leagueSlug, eventSlug, page }
 const found = await fetchEventForCard(path, { supabaseUrl: env.VITE_SUPABASE_URL, anonKey: env.VITE_SUPABASE_ANON_KEY })
 if (!found) { console.error('event not found'); process.exit(1) }
 const meta = eventCard(found.event, found.league, path)

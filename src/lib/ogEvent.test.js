@@ -11,7 +11,8 @@ const ev = (extra = {}) => ({
 
 describe('event link preview helpers', () => {
   it('reads event page addresses only', () => {
-    expect(parseEventPath('/migcsd/mulligans-island/playoffs-round-2/event')).toEqual(path)
+    expect(parseEventPath('/migcsd/mulligans-island/playoffs-round-2/event')).toEqual({ ...path, page: 'event' })
+    expect(parseEventPath('/migcsd/mulligans-island/playoffs-round-2/opt-in')).toEqual({ ...path, page: 'opt-in' })
     expect(parseEventPath('/migcsd/mulligans-island/playoffs-round-2/leaderboard')).toBeNull()
     expect(parseEventPath('/event')).toBeNull()
   })
@@ -63,5 +64,21 @@ describe('injectEventMeta', () => {
     expect(html).toContain('<meta property="og:title" content="Bob &amp; Ray &quot;Classic&quot; · Mulligan&#39;s Island Golf Club" />'.replace('&#39;', "'"))
     expect(html).toContain('<title>Bob &amp; Ray &quot;Classic&quot; · Mulligan\'s Island Golf Club</title>')
     expect(html).not.toContain('og/scorify-default.png')
+  })
+})
+
+describe('eventCard — side game buy-in page', () => {
+  it('labels the card for side games and links back to the buy-in page', () => {
+    const m = eventCard(ev(), league, { ...path, page: 'opt-in' })
+    expect(m.ogTitle).toBe("Side games · Playoffs - Round 2 · Mulligan's Island Golf Club")
+    expect(m.ogDescription).toBe('Sign up and pay your buy-in · Sun, Nov 15 · Twin Oaks Golf Course')
+    expect(m.card).toMatchObject({ status: 'sidegames', cta: 'Tap to join side games →', title: 'Playoffs - Round 2', initials: 'MIGC' })
+    expect(m.imageUrl).toMatch(/\/api\/og\/event\?o=migcsd&l=mulligans-island&e=playoffs-round-2&p=opt-in&v=/)
+    expect(m.pageUrl).toBe('https://www.scorifygolf.com/migcsd/mulligans-island/playoffs-round-2/opt-in')
+  })
+  it('leaves the event page card exactly as before', () => {
+    const before = eventCard(ev(), league, path)
+    const after = eventCard(ev(), league, { ...path, page: 'event' })
+    expect(after).toEqual(before)
   })
 })

@@ -1,4 +1,5 @@
-// Link previews for public event pages (/:org/:league/:event/event).
+// Link previews for public event pages (/:org/:league/:event/event) and their side-game
+// buy-in pages (/:org/:league/:event/opt-in, where the printed check-in QR code points).
 //
 // Event pages are built in the browser, and link-preview crawlers (Messages, WhatsApp,
 // Slack, Facebook, X...) don't run JavaScript, so they only ever saw the site-wide card.
@@ -33,12 +34,15 @@ export function isPreviewBot(userAgent) {
   return PREVIEW_BOT.test(userAgent ?? '')
 }
 
-/** "/migc/mulligans-island/2026-dlo-invitational/event" -> { orgSlug, leagueSlug, eventSlug }, else null */
+/**
+ * "/migc/mulligans-island/2026-dlo-invitational/event"  -> { orgSlug, leagueSlug, eventSlug, page: 'event' }
+ * "/migc/mulligans-island/2026-dlo-invitational/opt-in" -> { ..., page: 'opt-in' }   else null
+ */
 export function parseEventPath(pathname) {
-  const m = /^\/([^/]+)\/([^/]+)\/([^/]+)\/event\/?$/.exec(pathname ?? '')
+  const m = /^\/([^/]+)\/([^/]+)\/([^/]+)\/(event|opt-in)\/?$/.exec(pathname ?? '')
   if (!m) return null
-  const [orgSlug, leagueSlug, eventSlug] = m.slice(1).map(decodeURIComponent)
-  return { orgSlug, leagueSlug, eventSlug }
+  const [orgSlug, leagueSlug, eventSlug] = m.slice(1, 4).map(decodeURIComponent)
+  return { orgSlug, leagueSlug, eventSlug, page: m[4] }
 }
 
 /** League initials for the logo fallback: "Mulligan's Island Golf Club" -> "MIGC". */
@@ -89,8 +93,11 @@ export function eventCard(event, league, path) {
   const date = shortDay(event.event_date)
   const time = timeText(event.start_time)
   const course = event.course?.name ?? ''
-  const status = isRegistrationOpen(event) ? 'open' : event.status === 'complete' ? 'final' : event.status === 'active' ? 'live' : null
-  const cta = status === 'open' ? 'Tap to view & register →' : status === 'final' ? 'Tap to view results →' : 'Tap to view event →'
+  const optIn = path.page === 'opt-in'
+  const eventStatus = isRegistrationOpen(event) ? 'open' : event.status === 'complete' ? 'final' : event.status === 'active' ? 'live' : null
+  const status = optIn ? 'sidegames' : eventStatus
+  const cta = optIn ? 'Tap to join side games →'
+    : status === 'open' ? 'Tap to view & register →' : status === 'final' ? 'Tap to view results →' : 'Tap to view event →'
   const card = {
     eyebrow: [leagueName, event.event_number != null ? `Event #${event.event_number}` : null].filter(Boolean).join(' · '),
     title: name,
@@ -102,14 +109,15 @@ export function eventCard(event, league, path) {
     initials: initials(leagueName),
   }
   const version = hash(JSON.stringify(card))
-  const q = new URLSearchParams({ o: path.orgSlug, l: path.leagueSlug, e: path.eventSlug, v: version })
+  const q = new URLSearchParams({ o: path.orgSlug, l: path.leagueSlug, e: path.eventSlug, ...(optIn ? { p: 'opt-in' } : {}), v: version })
+  const eventTitle = leagueName ? `${name} · ${leagueName}` : name
   return {
     card,
-    ogTitle: leagueName ? `${name} · ${leagueName}` : name,
-    ogDescription: [date, course].filter(Boolean).join(' · '),
+    ogTitle: optIn ? `Side games · ${eventTitle}` : eventTitle,
+    ogDescription: [optIn ? 'Sign up and pay your buy-in' : null, date, course].filter(Boolean).join(' · '),
     imageUrl: `${SITE}/api/og/event?${q}`,
-    imageAlt: `${name}: ${card.meta}`,
-    pageUrl: `${SITE}/${[path.orgSlug, path.leagueSlug, path.eventSlug].map(encodeURIComponent).join('/')}/event`,
+    imageAlt: optIn ? `Side game buy-ins for ${name}: ${card.meta}` : `${name}: ${card.meta}`,
+    pageUrl: `${SITE}/${[path.orgSlug, path.leagueSlug, path.eventSlug].map(encodeURIComponent).join('/')}/${optIn ? 'opt-in' : 'event'}`,
   }
 }
 

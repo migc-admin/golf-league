@@ -23,6 +23,7 @@ const STATUS = {
   open:  { label: 'Registration open', bg: GREEN_TINT, color: FOREST },
   final: { label: 'Final',             bg: GREEN_TINT, color: FOREST },
   live:  { label: 'Live',              bg: GREEN_TINT, color: FOREST },
+  sidegames: { label: 'Side game buy-ins', bg: GREEN_TINT, color: FOREST },
 }
 
 function pill(label, bg, color, dot) {

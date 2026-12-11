@@ -1,4 +1,4 @@
-// GET /api/og/event?o=<org>&l=<league>&e=<event>&v=<version>
+// GET /api/og/event?o=<org>&l=<league>&e=<event>[&p=opt-in]&v=<version>
 // Draws the 1200×630 link-preview image for one public event. Read-only.
 // Cached at the edge for a day; the `v` value changes whenever the card's content changes.
 // Anything missing (unknown event, no data access) sends the site-wide default image instead.
@@ -35,7 +35,10 @@ async function logoData(url) {
 export default async function handler(req) {
   const url = new URL(req.url)
   const origin = url.origin
-  const path = { orgSlug: url.searchParams.get('o'), leagueSlug: url.searchParams.get('l'), eventSlug: url.searchParams.get('e') }
+  const path = {
+    orgSlug: url.searchParams.get('o'), leagueSlug: url.searchParams.get('l'), eventSlug: url.searchParams.get('e'),
+    page: url.searchParams.get('p') === 'opt-in' ? 'opt-in' : 'event',
+  }
   const fallback = () => Response.redirect(`${SITE}/og/scorify-default.png`, 302)
   if (!path.orgSlug || !path.leagueSlug || !path.eventSlug) return fallback()
 

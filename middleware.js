@@ -4,14 +4,14 @@
 //    404 status instead of 200, so search engines don't index an endless set of empty pages.
 //    Visitors still see the app's "page not found" screen (the body is the normal app shell).
 //    The rule lives in src/lib/notFoundPaths.js.
-// 2. Public event pages (/:org/:league/:event/event) are built in the browser, and link-preview
-//    crawlers don't run JavaScript. When one asks for an event page, it gets the app shell with
-//    that event's title, description and preview image (src/lib/ogEvent.js). People get the
-//    normal page, untouched.
+// 2. Public event pages (/:org/:league/:event/event) and side-game buy-in pages (.../opt-in)
+//    are built in the browser, and link-preview crawlers don't run JavaScript. When one asks
+//    for either page, it gets the app shell with that event's title, description and preview
+//    image (src/lib/ogEvent.js). People get the normal page, untouched.
 import { isUnknownTopLevelPath } from './src/lib/notFoundPaths.js'
 import { eventCard, fetchEventForCard, injectEventMeta, isPreviewBot, parseEventPath } from './src/lib/ogEvent.js'
 
-export const config = { matcher: ['/:slug', '/:org/:league/:event/event'] }
+export const config = { matcher: ['/:slug', '/:org/:league/:event/event', '/:org/:league/:event/opt-in'] }
 
 const next = () => new Response(null, { headers: { 'x-middleware-next': '1' } }) // same as @vercel/functions next()
 
