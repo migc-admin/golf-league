@@ -17,6 +17,7 @@ import {
 } from './LeagueDetail'
 import { StandingsBadge } from '../../components/ui/StandingsBadge'
 import { toggleOverride } from '../../lib/standingsBuckets'
+import { defaultPlacesFor } from '../../lib/engines/payouts'
 
 export default function CreateEvent() {
   // Reached as /admin/leagues/:leagueSlug/new-event, or from a trip as
@@ -302,7 +303,7 @@ function CreateEventForm({ league, trip = null, orgTier, onDone }) {
                               <div className="ml-auto flex items-center gap-1.5 shrink-0">
                                 <span className="text-xs text-ink-muted">Places to pay:</span>
                                 <select
-                                  value={payoutPlaces[opt.value] ?? 1}
+                                  value={payoutPlaces[opt.value] ?? defaultPlacesFor(opt.value)}
                                   onChange={e => setPayoutPlaces(prev => ({ ...prev, [opt.value]: Number(e.target.value) }))}
                                   className="text-xs border border-surface-highest rounded px-1.5 py-0.5 bg-white"
                                 >

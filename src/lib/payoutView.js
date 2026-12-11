@@ -6,6 +6,8 @@
  * decide how those numbers are grouped, labelled and summed up for the screen.
  */
 
+import { ordinal, rankOfOrdinal } from './engines/payouts.js'
+
 const cents = n => Math.round(Number(n) * 100) / 100
 
 export function money(n) {
@@ -37,15 +39,14 @@ const NASSAU = { f9: 'Front 9', b9: 'Back 9', '18': 'Full 18' }
 // Order the groups appear in, wherever they show up.
 const FAMILY_ORDER = ['18_net', '18_gross', 'f9', 'b9', 'gf9', 'gb9', 'stf_net', 'stf_gross', 'skins', 'super_skins',
   'long_drive', 'low_putts', 'blind_partners', 'ctp', 'super_ctp', 'nassau_net', 'nassau_gross']
-const PRIZE_ORDER = { '1st': 1, '2nd': 2, '3rd': 3 }
 
 /**
  * { key, family, familyLabel, flight: 'A'|null, prize, order, rank?, hole? } for any payout key.
  * Unknown keys still get a sensible entry so nothing in a saved config is ever dropped.
  */
 export function parseKey(key) {
-  let m = key.match(/^(18_net|18_gross|f9|b9|gf9|gb9|stf_net|stf_gross)(?:_([a-z]))?_(1st|2nd|3rd)$/)
-  if (m) return { key, family: m[1], familyLabel: RANKED[m[1]], flight: m[2]?.toUpperCase() ?? null, prize: m[3], rank: PRIZE_ORDER[m[3]], order: PRIZE_ORDER[m[3]] }
+  let m = key.match(/^(18_net|18_gross|f9|b9|gf9|gb9|stf_net|stf_gross)(?:_([a-z]))?_(\d+(?:st|nd|rd|th))$/)
+  if (m) return { key, family: m[1], familyLabel: RANKED[m[1]], flight: m[2]?.toUpperCase() ?? null, prize: m[3], rank: rankOfOrdinal(m[3]), order: rankOfOrdinal(m[3]) }
 
   m = key.match(/^(skins|super_skins|long_drive|low_putts|blind_partners)(?:_([a-z]))?$/)
   if (m) return { key, family: m[1], familyLabel: STANDALONE[m[1]].label, flight: m[2]?.toUpperCase() ?? null, prize: STANDALONE[m[1]].prize, order: 1 }
@@ -183,7 +184,6 @@ export function isTieLabel(label) {
   return /\((?:Tied|\d+ pairs tied)[^)]*\)\s*$/i.test(String(label))
 }
 
-const ORD = { 1: '1st', 2: '2nd', 3: '3rd' }
 
 /**
  * How one prize's winner is shown on the By category list.
@@ -201,8 +201,8 @@ export function winnerDisplay(cat, nameOf, maxRank = 3) {
   let helper = `Tie · ${money(each)} each`
   if (rank) {
     const last = Math.min(rank + ids.length - 1, maxRank)
-    const places = Array.from({ length: last - rank + 1 }, (_, i) => ORD[rank + i]).join(' + ')
-    helper = `Tie for ${ORD[rank]}${last > rank ? ` · ${places} combined` : ''} · ${money(each)} each`
+    const places = Array.from({ length: last - rank + 1 }, (_, i) => ordinal(rank + i)).join(' + ')
+    helper = `Tie for ${ordinal(rank)}${last > rank ? ` · ${places} combined` : ''} · ${money(each)} each`
   }
   return { kind: 'tie', names, text: names.join(' & '), helper }
 }

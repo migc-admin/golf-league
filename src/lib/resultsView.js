@@ -7,12 +7,11 @@
  */
 import { computeLeaderboards, computeStableford, computeBlindPartners } from './engines/scoring'
 import { computeAllSkins, computeSuperSkins } from './engines/skins'
-import { computePayouts } from './engines/payouts'
+import { computePayouts, ordinal, placesFor } from './engines/payouts'
 import { computeMatchPoints, computeTeamMatchPoints } from './engines/matchPoints'
 
 export const money = n => `$${Number(n ?? 0).toFixed(2)}`
 
-const RANK_SUFF = ['1st', '2nd', '3rd']
 
 // How each scoring format is shown. `lb` is the computeLeaderboards key, `prefix` the payout key prefix.
 const SCORING = {
@@ -88,7 +87,6 @@ export function buildResultsView({ event, eventPlayers, allScores, course, sideG
 
   // ── Net stroke play (and the other scoring formats) ───────────────
   const scoringKeys = [...new Set(formats.map(f => f.replace(/_[a-z]$/, '')))].filter(f => SCORING[f])
-  const payoutPlaces = event.payout_places ?? {}
   const scoringData = { ...leaderboards, stableford: stablefordData, stableford_gross: stablefordGrossData }
   let scoring = null
   if (scoringKeys.length > 0) {
@@ -100,14 +98,14 @@ export function buildResultsView({ event, eventPlayers, allScores, course, sideG
         const def = SCORING[fmt]
         const lbEntry = scoringData[def.lb] ?? {}
         const list = fl ? (lbEntry[fl] ?? []) : (lbEntry.A ?? lbEntry[Object.keys(lbEntry)[0]] ?? [])
-        const places = Math.min(payoutPlaces[fmt] ?? 3, 3)
+        const places = placesFor(event, fmt)
         const rows = []
         for (let rank = 1; rank <= places; rank++) {
           const tied = list.filter(p => p.rank === rank)
           tied.forEach(p => {
-            const key = fl ? `${def.prefix}_${fl.toLowerCase()}_${RANK_SUFF[rank - 1]}` : `${def.prefix}_${RANK_SUFF[rank - 1]}`
+            const key = fl ? `${def.prefix}_${fl.toLowerCase()}_${ordinal(rank)}` : `${def.prefix}_${ordinal(rank)}`
             rows.push({
-              place: RANK_SUFF[rank - 1],
+              place: ordinal(rank),
               name: name(p.player_id),
               tie: tied.length > 1,
               score: def.value(p) ?? null,

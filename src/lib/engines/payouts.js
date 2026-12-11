@@ -21,12 +21,41 @@ export function isFixedPrizes(event) {
 import { computeSkinsPayout } from './skins.js'
 import { baseSideGameKey, isBuyInEnabled, sideKeyFlight } from '../sideGames.js'
 
+/** Most places any scoring format can pay (matches the Places to pay dropdown). */
+export const MAX_PLACES = 10
+
+/** 1 → '1st', 2 → '2nd', 11 → '11th', 22 → '22nd' */
+export function ordinal(n) {
+  const mod100 = n % 100
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`
+  return `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th'}`
+}
+
+/** '3rd' → 3, '10th' → 10, anything else → null */
+export function rankOfOrdinal(suffix) {
+  const m = String(suffix).match(/^(\d+)(?:st|nd|rd|th)$/)
+  return m ? Number(m[1]) : null
+}
+
+// 9-hole scoring formats pay 2 places by default, everything else 3.
+const NINE_HOLE_FORMATS = new Set(['net_stroke_front9', 'net_stroke_back9', 'gross_stroke_front9', 'gross_stroke_back9'])
+
+/** Places paid for a scoring format when the event hasn't chosen a number. */
+export function defaultPlacesFor(format) {
+  return NINE_HOLE_FORMATS.has(String(format).replace(/_[a-z]$/, '')) ? 2 : 3
+}
+
+/** Places actually paid for a scoring format on this event: the saved choice, else the default. */
+export function placesFor(event, format) {
+  const saved = event?.payout_places?.[format]
+  const n = saved ?? defaultPlacesFor(format)
+  return Math.max(0, Math.min(Number(n) || 0, MAX_PLACES))
+}
+
 // Extract base competition and rank from a ranked key (e.g. '18_net_a_2nd' → { base: '18_net_a', rank: 2 })
 function getRankInfo(key) {
-  if (key.endsWith('_1st')) return { base: key.slice(0, -4), rank: 1 }
-  if (key.endsWith('_2nd')) return { base: key.slice(0, -4), rank: 2 }
-  if (key.endsWith('_3rd')) return { base: key.slice(0, -4), rank: 3 }
-  return null
+  const m = key.match(/^(.*)_(\d+(?:st|nd|rd|th))$/)
+  return m ? { base: m[1], rank: rankOfOrdinal(m[2]) } : null
 }
 
 /** Extract flight letter (uppercase) from a per-flight key, or null for full-field keys */
@@ -35,7 +64,7 @@ export function flightLetterOf(key) {
   const sideFl = sideKeyFlight(key)
   if (sideFl) return sideFl
   // 18_net_a_1st, 18_gross_a_1st, f9_b_2nd, b9_c_3rd, stf_net_a_1st, gf9_a_1st, gb9_b_2nd, stf_gross_a_1st
-  const scoringMatch = key.match(/^(?:18_net|18_gross|f9|b9|stf_net|gf9|gb9|stf_gross)_([a-z])_(?:1st|2nd|3rd)$/)
+  const scoringMatch = key.match(/^(?:18_net|18_gross|f9|b9|stf_net|gf9|gb9|stf_gross)_([a-z])_\d+(?:st|nd|rd|th)$/)
   if (scoringMatch) return scoringMatch[1].toUpperCase()
   return null
 }
@@ -51,6 +80,12 @@ function blindPartnersPairsFor(key, blindPartnersData) {
 }
 
 /** Human-readable label for any payout key */
+const RANKED_LABELS = {
+  '18_net': '18-Hole Net', '18_gross': 'Low Gross', f9: 'Front 9 Net', b9: 'Back 9 Net',
+  stf_net: 'Stableford Net', gf9: 'Gross Front 9', gb9: 'Gross Back 9', stf_gross: 'Stableford Gross',
+}
+const RANKED_KEY_RE = /^(18_net|18_gross|f9|b9|stf_net|gf9|gb9|stf_gross)(?:_([a-z]))?_(\d+(?:st|nd|rd|th))$/
+
 export function getCategoryLabel(key) {
   // CTP handled separately
   if (key.startsWith('ctp_'))       return `Closest to Pin — Hole ${key.replace('ctp_', '')} (Full Field)`
@@ -69,27 +104,14 @@ export function getCategoryLabel(key) {
   if (key === 'low_putts')       return 'Low Putts (Full Field)'
   if (key === 'blind_partners')  return 'Blind Partners'
 
-  // No-flight scoring
-  if (key === '18_net_1st') return '18-Hole Net — 1st'
-  if (key === '18_net_2nd') return '18-Hole Net — 2nd'
-  if (key === '18_net_3rd') return '18-Hole Net — 3rd'
-  if (key === 'f9_1st')     return 'Front 9 Net — 1st'
-  if (key === 'f9_2nd')     return 'Front 9 Net — 2nd'
-  if (key === 'b9_1st')     return 'Back 9 Net — 1st'
-  if (key === 'b9_2nd')     return 'Back 9 Net — 2nd'
-  if (key === '18_gross_1st') return 'Low Gross — 1st'
-  if (key === '18_gross_2nd') return 'Low Gross — 2nd'
-  if (key === '18_gross_3rd') return 'Low Gross — 3rd'
-  if (key === 'stf_net_1st') return 'Stableford Net — 1st'
-  if (key === 'stf_net_2nd') return 'Stableford Net — 2nd'
-  if (key === 'stf_net_3rd') return 'Stableford Net — 3rd'
-  if (key === 'gf9_1st')     return 'Gross Front 9 — 1st'
-  if (key === 'gf9_2nd')     return 'Gross Front 9 — 2nd'
-  if (key === 'gb9_1st')     return 'Gross Back 9 — 1st'
-  if (key === 'gb9_2nd')     return 'Gross Back 9 — 2nd'
-  if (key === 'stf_gross_1st') return 'Stableford Gross — 1st'
-  if (key === 'stf_gross_2nd') return 'Stableford Gross — 2nd'
-  if (key === 'stf_gross_3rd') return 'Stableford Gross — 3rd'
+  // Ranked scoring prizes, any place: '18_net_3rd', 'f9_a_4th'
+  const ranked = key.match(RANKED_KEY_RE)
+  if (ranked) {
+    const [, fam, flLetter, place] = ranked
+    return flLetter
+      ? `${RANKED_LABELS[fam]} — Flight ${flLetter.toUpperCase()}, ${place}`
+      : `${RANKED_LABELS[fam]} — ${place}`
+  }
 
   // Nassau — three independent bets, always whole-field
   if (key === 'nassau_net_f9')    return 'Nassau (Net) — Front 9'
@@ -107,38 +129,6 @@ export function getCategoryLabel(key) {
     if (key.startsWith('long_drive_'))  return `Long Drive — Flight ${fl}`
     if (key.startsWith('low_putts_'))  return `Low Putts — Flight ${fl}`
     if (key.startsWith('blind_partners_')) return `Blind Partners — Flight ${fl}`
-    if (key.startsWith('stf_net_')) {
-      const rank = key.split('_').pop()
-      return `Stableford Net — Flight ${fl}, ${rank}`
-    }
-    if (key.startsWith('18_net_')) {
-      const rank = key.split('_').pop()
-      return `18-Hole Net — Flight ${fl}, ${rank}`
-    }
-    if (key.startsWith('18_gross_')) {
-      const rank = key.split('_').pop()
-      return `Low Gross — Flight ${fl}, ${rank}`
-    }
-    if (key.startsWith('f9_')) {
-      const rank = key.split('_').pop()
-      return `Front 9 Net — Flight ${fl}, ${rank}`
-    }
-    if (key.startsWith('b9_')) {
-      const rank = key.split('_').pop()
-      return `Back 9 Net — Flight ${fl}, ${rank}`
-    }
-    if (key.startsWith('stf_gross_')) {
-      const rank = key.split('_').pop()
-      return `Stableford Gross — Flight ${fl}, ${rank}`
-    }
-    if (key.startsWith('gf9_')) {
-      const rank = key.split('_').pop()
-      return `Gross Front 9 — Flight ${fl}, ${rank}`
-    }
-    if (key.startsWith('gb9_')) {
-      const rank = key.split('_').pop()
-      return `Gross Back 9 — Flight ${fl}, ${rank}`
-    }
   }
   return key
 }
@@ -222,72 +212,72 @@ export function activePayoutKeys(event) {
   const flightLetters = hasFlights
     ? Array.from({ length: numFlights }, (_, i) => String.fromCharCode(97 + i))  // ['a','b','c',...]
     : []
-  const payoutPlaces = event.payout_places ?? {}
   const keys = []
 
-  // Helper: push ranked keys (e.g. baseKey='18_net_a', placeCount=3 → '18_net_a_1st' etc.)
-  function addRanked(baseKey, placeCount, maxPlaces) {
-    const n = Math.min(placeCount, maxPlaces)
-    Array.from({ length: n }, (_, i) => ['1st','2nd','3rd'][i]).forEach(p => keys.push(`${baseKey}_${p}`))
+  // Helper: push ranked keys for every place the event pays for this format
+  // (e.g. baseKey='18_net_a', format='net_stroke', 3 places → '18_net_a_1st', '_2nd', '_3rd').
+  function addRanked(baseKey, format) {
+    const n = placesFor(event, format)
+    Array.from({ length: n }, (_, i) => ordinal(i + 1)).forEach(p => keys.push(`${baseKey}_${p}`))
   }
 
   for (const fmt of formats) {
     // Net Stroke Play — Full 18
     if (fmt === 'net_stroke') {
       // Whole-group (no flight letter): always use full-field keys
-      addRanked('18_net', payoutPlaces.net_stroke ?? 3, 3)
+      addRanked('18_net', 'net_stroke')
     } else if (/^net_stroke_[a-z]$/.test(fmt)) {
       // Per-flight: one format key per flight letter
-      addRanked(`18_net_${fmt.slice(-1)}`, payoutPlaces.net_stroke ?? 3, 3)
+      addRanked(`18_net_${fmt.slice(-1)}`, 'net_stroke')
     }
 
     // Low Gross — Full 18
     else if (fmt === 'low_gross') {
-      addRanked('18_gross', payoutPlaces.low_gross ?? 3, 3)
+      addRanked('18_gross', 'low_gross')
     } else if (/^low_gross_[a-z]$/.test(fmt)) {
-      addRanked(`18_gross_${fmt.slice(-1)}`, payoutPlaces.low_gross ?? 3, 3)
+      addRanked(`18_gross_${fmt.slice(-1)}`, 'low_gross')
     }
 
     // Net Front 9
     else if (fmt === 'net_stroke_front9') {
-      addRanked('f9', payoutPlaces.net_stroke_front9 ?? 2, 2)
+      addRanked('f9', 'net_stroke_front9')
     } else if (/^net_stroke_front9_[a-z]$/.test(fmt)) {
-      addRanked(`f9_${fmt.slice(-1)}`, payoutPlaces.net_stroke_front9 ?? 2, 2)
+      addRanked(`f9_${fmt.slice(-1)}`, 'net_stroke_front9')
     }
 
     // Net Back 9
     else if (fmt === 'net_stroke_back9') {
-      addRanked('b9', payoutPlaces.net_stroke_back9 ?? 2, 2)
+      addRanked('b9', 'net_stroke_back9')
     } else if (/^net_stroke_back9_[a-z]$/.test(fmt)) {
-      addRanked(`b9_${fmt.slice(-1)}`, payoutPlaces.net_stroke_back9 ?? 2, 2)
+      addRanked(`b9_${fmt.slice(-1)}`, 'net_stroke_back9')
     }
 
     // Stableford — Net
     else if (fmt === 'stableford') {
-      addRanked('stf_net', payoutPlaces.stableford ?? 3, 3)
+      addRanked('stf_net', 'stableford')
     } else if (/^stableford_[a-z]$/.test(fmt)) {
-      addRanked(`stf_net_${fmt.slice(-1)}`, payoutPlaces.stableford ?? 3, 3)
+      addRanked(`stf_net_${fmt.slice(-1)}`, 'stableford')
     }
 
     // Gross Front 9
     else if (fmt === 'gross_stroke_front9') {
-      addRanked('gf9', payoutPlaces.gross_stroke_front9 ?? 2, 2)
+      addRanked('gf9', 'gross_stroke_front9')
     } else if (/^gross_stroke_front9_[a-z]$/.test(fmt)) {
-      addRanked(`gf9_${fmt.slice(-1)}`, payoutPlaces.gross_stroke_front9 ?? 2, 2)
+      addRanked(`gf9_${fmt.slice(-1)}`, 'gross_stroke_front9')
     }
 
     // Gross Back 9
     else if (fmt === 'gross_stroke_back9') {
-      addRanked('gb9', payoutPlaces.gross_stroke_back9 ?? 2, 2)
+      addRanked('gb9', 'gross_stroke_back9')
     } else if (/^gross_stroke_back9_[a-z]$/.test(fmt)) {
-      addRanked(`gb9_${fmt.slice(-1)}`, payoutPlaces.gross_stroke_back9 ?? 2, 2)
+      addRanked(`gb9_${fmt.slice(-1)}`, 'gross_stroke_back9')
     }
 
     // Stableford — Gross
     else if (fmt === 'stableford_gross') {
-      addRanked('stf_gross', payoutPlaces.stableford_gross ?? 3, 3)
+      addRanked('stf_gross', 'stableford_gross')
     } else if (/^stableford_gross_[a-z]$/.test(fmt)) {
-      addRanked(`stf_gross_${fmt.slice(-1)}`, payoutPlaces.stableford_gross ?? 3, 3)
+      addRanked(`stf_gross_${fmt.slice(-1)}`, 'stableford_gross')
     }
 
     // Nassau — three independent whole-field bets (Front 9 / Back 9 / Full 18),
@@ -340,12 +330,11 @@ function keyMultiplier(key) {
 
 // Returns array of player_ids (multiple when tied)
 function resolveWinners(key, leaderboards, sideGames, stablefordData, blindPartnersData, stablefordGrossData) {
-  const rankMap = { '1st': 1, '2nd': 2, '3rd': 3 }
 
   // Stableford Net (per-flight or whole-group)
   if (key.startsWith('stf_net_')) {
     const fl = flightLetterOf(key)
-    const rank = rankMap[key.split('_').pop()]
+    const rank = rankOfOrdinal(key.split('_').pop())
     const list = fl
       ? (stablefordData?.[fl] ?? [])
       : Object.values(stablefordData ?? {}).flat()
@@ -354,7 +343,7 @@ function resolveWinners(key, leaderboards, sideGames, stablefordData, blindPartn
   // Stableford Gross (per-flight or whole-group)
   if (key.startsWith('stf_gross_')) {
     const fl = flightLetterOf(key)
-    const rank = rankMap[key.split('_').pop()]
+    const rank = rankOfOrdinal(key.split('_').pop())
     const list = fl
       ? (stablefordGrossData?.[fl] ?? [])
       : Object.values(stablefordGrossData ?? {}).flat()
@@ -385,7 +374,7 @@ function resolveWinners(key, leaderboards, sideGames, stablefordData, blindPartn
   if (key.startsWith('18_net_')) {
     const fl = flightLetterOf(key)
     const suffix = key.split('_').pop()
-    const rank = rankMap[suffix]
+    const rank = rankOfOrdinal(suffix)
     const list = fl
       ? (leaderboards.full?.[fl] ?? [])
       : Object.values(leaderboards.full ?? {}).flat()
@@ -395,7 +384,7 @@ function resolveWinners(key, leaderboards, sideGames, stablefordData, blindPartn
   if (key.startsWith('18_gross_')) {
     const fl = flightLetterOf(key)
     const suffix = key.split('_').pop()
-    const rank = rankMap[suffix]
+    const rank = rankOfOrdinal(suffix)
     const list = fl
       ? (leaderboards.grossFull?.[fl] ?? [])
       : Object.values(leaderboards.grossFull ?? {}).flat()
@@ -404,7 +393,7 @@ function resolveWinners(key, leaderboards, sideGames, stablefordData, blindPartn
   // Front 9
   if (key.startsWith('f9_')) {
     const fl = flightLetterOf(key)
-    const rank = rankMap[key.split('_').pop()]
+    const rank = rankOfOrdinal(key.split('_').pop())
     const list = fl
       ? (leaderboards.front9?.[fl] ?? [])
       : Object.values(leaderboards.front9 ?? {}).flat()
@@ -413,7 +402,7 @@ function resolveWinners(key, leaderboards, sideGames, stablefordData, blindPartn
   // Back 9
   if (key.startsWith('b9_')) {
     const fl = flightLetterOf(key)
-    const rank = rankMap[key.split('_').pop()]
+    const rank = rankOfOrdinal(key.split('_').pop())
     const list = fl
       ? (leaderboards.back9?.[fl] ?? [])
       : Object.values(leaderboards.back9 ?? {}).flat()
@@ -422,7 +411,7 @@ function resolveWinners(key, leaderboards, sideGames, stablefordData, blindPartn
   // Gross Front 9
   if (key.startsWith('gf9_')) {
     const fl = flightLetterOf(key)
-    const rank = rankMap[key.split('_').pop()]
+    const rank = rankOfOrdinal(key.split('_').pop())
     const list = fl
       ? (leaderboards.grossFront9?.[fl] ?? [])
       : Object.values(leaderboards.grossFront9 ?? {}).flat()
@@ -431,7 +420,7 @@ function resolveWinners(key, leaderboards, sideGames, stablefordData, blindPartn
   // Gross Back 9
   if (key.startsWith('gb9_')) {
     const fl = flightLetterOf(key)
-    const rank = rankMap[key.split('_').pop()]
+    const rank = rankOfOrdinal(key.split('_').pop())
     const list = fl
       ? (leaderboards.grossBack9?.[fl] ?? [])
       : Object.values(leaderboards.grossBack9 ?? {}).flat()

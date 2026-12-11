@@ -11,7 +11,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import toast from 'react-hot-toast'
-import { computePayouts, DEFAULT_PAYOUT_CONFIG, getCategoryLabel, ctpLabel, activePayoutKeys, defaultForKey, flightLetterOf } from '../../lib/engines/payouts'
+import { computePayouts, DEFAULT_PAYOUT_CONFIG, getCategoryLabel, ctpLabel, activePayoutKeys, defaultForKey, flightLetterOf, defaultPlacesFor } from '../../lib/engines/payouts'
 import { computeLeaderboards, computeStableford, computeBlindPartners, blindPartnersMode, getStrokeIndexForTee } from '../../lib/engines/scoring'
 import { computeAllSkins, computeSuperSkins } from '../../lib/engines/skins'
 import { computeTGLEventResults, assignTGLPoints } from '../../lib/engines/tgl'
@@ -4539,7 +4539,7 @@ function EditEventModal({ open, onClose, event, onSaved }) {
                             <div className="ml-auto flex items-center gap-1.5 shrink-0">
                               <span className="text-xs text-ink-muted">Places to pay:</span>
                               <select
-                                value={payoutPlaces[opt.value] ?? 1}
+                                value={payoutPlaces[opt.value] ?? defaultPlacesFor(opt.value)}
                                 onChange={e => setPayoutPlaces(prev => ({ ...prev, [opt.value]: Number(e.target.value) }))}
                                 className="text-xs border border-surface-highest rounded px-1.5 py-0.5 bg-white"
                               >

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computePayouts, getCategoryLabel } from './payouts.js'
+import { computePayouts, getCategoryLabel, activePayoutKeys, defaultPlacesFor, ordinal } from './payouts.js'
 import { computeLeaderboards } from './scoring.js'
 import { computeAllSkins } from './skins.js'
 
@@ -231,5 +231,45 @@ describe('computePayouts — imported skins', () => {
     const r = computePayouts(event, 2, lb, [], skins, { A: 2 })
     expect(r.byPlayer.map(p => p.playerId)).toEqual(['p2'])
     expect(r.byPlayer[0].total).toBe(15)
+  })
+})
+
+// ─── Places to pay ───────────────────────────────────────────────────────────
+describe('places to pay', () => {
+  it('lists every place chosen in event setup, past the old 2- and 3-place limits', () => {
+    const f9 = activePayoutKeys({ formats: ['net_stroke_front9'], payout_places: { net_stroke_front9: 3 } })
+    expect(f9).toEqual(['f9_1st', 'f9_2nd', 'f9_3rd'])
+
+    const net = activePayoutKeys({ formats: ['net_stroke_a', 'net_stroke_b'], num_flights: 2, payout_places: { net_stroke: 5 } })
+    expect(net.filter(k => k.startsWith('18_net_a_'))).toEqual(['18_net_a_1st', '18_net_a_2nd', '18_net_a_3rd', '18_net_a_4th', '18_net_a_5th'])
+  })
+
+  it('keeps the old defaults when no number was chosen, and pays nothing for 0', () => {
+    expect(activePayoutKeys({ formats: ['net_stroke_back9'] })).toEqual(['b9_1st', 'b9_2nd'])
+    expect(activePayoutKeys({ formats: ['net_stroke'] })).toEqual(['18_net_1st', '18_net_2nd', '18_net_3rd'])
+    expect(activePayoutKeys({ formats: ['net_stroke'], payout_places: { net_stroke: 0 } })).toEqual([])
+    expect(defaultPlacesFor('gross_stroke_front9_a')).toBe(2)
+    expect(defaultPlacesFor('stableford')).toBe(3)
+  })
+
+  it('labels any place', () => {
+    expect(getCategoryLabel('f9_3rd')).toBe('Front 9 Net — 3rd')
+    expect(getCategoryLabel('18_net_b_4th')).toBe('18-Hole Net — Flight B, 4th')
+    expect(getCategoryLabel('gb9_10th')).toBe('Gross Back 9 — 10th')
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd'])
+  })
+
+  it('pays a 3rd place on Front 9', () => {
+    const players = [makePlayer('p1', 'A', 18), makePlayer('p2', 'A', 9), makePlayer('p3', 'A', 0)]
+    const scores = [...makeScores('p1', 5), ...makeScores('p2', 5), ...makeScores('p3', 5)]
+    const event = {
+      entry_fee: 0,
+      payout_basis: 'fixed',
+      payout_fixed_total: 60,
+      payout_config: { f9_1st: 30, f9_2nd: 20, f9_3rd: 10 },
+    }
+    const lb = computeLeaderboards(players, scores, course)
+    const { byPlayer } = computePayouts(event, 3, lb, [], {}, { A: 3 })
+    expect(byPlayer.find(p => p.playerId === 'p3').total).toBe(10)
   })
 })
